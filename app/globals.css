@@ -1,26 +1,310 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Sistema visual Rekicola
+ * - Grade: 4 colunas abaixo de 1024 px (margem e calha de 16), 12 colunas
+ *   a partir de 1024 px (margem 32, calha 24).
+ * - Tudo em múltiplos de 8: espaçamentos, alturas, raios e entrelinhas.
+ * - Respiro das caixas: 16 px no celular, 24 px a partir de 1024 px.
+ * - Contraste: no máximo um botão cheio (azul) por tela; o resto é contorno,
+ *   fantasma ou seleção em tom suave (azul claro).
+ * - Cores: só três tons além dos neutros. Azul-marinho = ação e texto;
+ *   turquesa = progresso e feito; vermelho = alerta (atrasado, repor).
+ *   Fundo colorido não carrega sentido: caixas são brancas com contorno.
+ * - Celular (abaixo de 768 px) segue os wireframes (lista única, polegar
+ *   primeiro); a partir de 768 px, painel com indicadores.
+ */
+@theme {
+  --color-naval: #1b365d;
+  --color-naval-700: #142a49;
+  --color-naval-50: #eef2f7;
+  --color-naval-100: #dde5f0;
+  --color-turquesa: #00bcaa;
+  --color-turquesa-700: #00806f;
+  --color-turquesa-50: #e3f7f4;
+  --color-fundo: #f3f4f6;
+  --color-superficie: #ffffff;
+  --color-tinta: #0f1b2d;
+  --color-suave: #6b7686;
+  --color-linha: #e5e8ec;
+  --color-atrasado: #d64545;
+  --color-atrasado-50: #fbeaea;
+  --color-preto: #111418;
+
+  --font-titulo: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+
+  /* Escala tipográfica: entrelinha sempre múltipla de 8 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 24px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 24px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 40px;
+  --text-4xl: 40px;
+  --text-4xl--line-height: 48px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 56px;
+
+  --radius-cartao: 24px;
+  --shadow-cartao: 0 1px 2px rgb(15 27 45 / 0.04), 0 8px 24px rgb(15 27 45 / 0.06);
+  --shadow-flutua: 0 8px 32px rgb(15 27 45 / 0.16);
+
+  --ease-suave: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--color-fundo);
+    color: var(--color-tinta);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    text-wrap: balance;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-turquesa);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Grade de 4 (celular e tablet) e 12 colunas (desktop) */
+@utility grade {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 16px;
+  padding-inline: 16px;
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 24px;
+    padding-inline: 32px;
+  }
+}
+
+/* Faixa rolável sem barra visível (a borda esmaecida mostra que tem mais) */
+@utility sem-barra {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Ocupa a linha inteira da grade */
+@utility tudo {
+  grid-column: 1 / -1;
+}
+
+@utility num {
+  font-family: var(--font-titulo);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@utility cartao {
+  background: var(--color-superficie);
+  border-radius: var(--radius-cartao);
+  box-shadow: var(--shadow-cartao);
+}
+
+@utility pressiona {
+  transition:
+    transform 160ms var(--ease-suave),
+    background-color 160ms,
+    box-shadow 160ms,
+    opacity 160ms;
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
+
+/*
+ * Destaque da vez (próxima parada, primeiro da cobrança): em vez de
+ * contorno grosso, um brilho turquesa que gira devagar em volta da caixa.
+ * ::before = arco nítido na borda; ::after = halo desfocado só por fora.
+ * Com "reduzir movimento" o brilho fica parado e uniforme.
+ */
+@property --brilho-giro {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes brilho-giro {
+  to {
+    --brilho-giro: 360deg;
+  }
+}
+
+@utility brilho {
+  position: relative;
+  --brilho-raio: 16px;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--brilho-giro),
+      rgb(0 188 170 / 0.16) 0deg,
+      rgb(0 188 170 / 0.16) 200deg,
+      rgb(0 188 170 / 0.9) 290deg,
+      rgb(170 245 236) 320deg,
+      rgb(0 188 170 / 0.16) 360deg
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    animation: brilho-giro 5s linear infinite;
+  }
+  &::before {
+    inset: -1px;
+    padding: 2px;
+    border-radius: calc(var(--brilho-raio) + 1px);
+  }
+  &::after {
+    inset: -12px;
+    padding: 12px;
+    border-radius: calc(var(--brilho-raio) + 12px);
+    filter: blur(8px);
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+      background: rgb(0 188 170 / 0.48);
+    }
+  }
+}
+
+/* ---------- Transições de tela (React ViewTransition) ---------- */
+
+::view-transition {
+  pointer-events: none;
+}
+
+/* Barra inferior, menu lateral e faixa de sinal ficam parados */
+::view-transition-group(barra-inferior),
+::view-transition-group(menu-lateral),
+::view-transition-group(faixa-sinal) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(barra-inferior),
+::view-transition-old(menu-lateral),
+::view-transition-old(faixa-sinal) {
+  display: none;
+}
+::view-transition-new(barra-inferior),
+::view-transition-new(menu-lateral),
+::view-transition-new(faixa-sinal) {
+  animation: none;
+}
+
+/* Troca de aba: a tela antiga some rápido, a nova sobe 8 px */
+::view-transition-old(.nav-tab) {
+  animation: 120ms ease-in both vt-some;
+}
+::view-transition-new(.nav-tab) {
+  animation:
+    240ms var(--ease-suave) 80ms both vt-aparece,
+    320ms var(--ease-suave) both vt-sobe;
+}
+
+/* Avançar (ex.: rota → venda) e voltar */
+::view-transition-old(.nav-forward) {
+  --desloca: -48px;
+  animation:
+    160ms ease-in both vt-some,
+    320ms var(--ease-suave) both vt-desliza reverse;
+}
+::view-transition-new(.nav-forward) {
+  --desloca: 48px;
+  animation:
+    240ms var(--ease-suave) 120ms both vt-aparece,
+    320ms var(--ease-suave) both vt-desliza;
+}
+::view-transition-old(.nav-back) {
+  --desloca: 48px;
+  animation:
+    160ms ease-in both vt-some,
+    320ms var(--ease-suave) both vt-desliza reverse;
+}
+::view-transition-new(.nav-back) {
+  --desloca: -48px;
+  animation:
+    240ms var(--ease-suave) 120ms both vt-aparece,
+    320ms var(--ease-suave) both vt-desliza;
+}
+
+/* Elementos que viajam entre telas (ex.: nome do cliente) */
+::view-transition-group(.morph) {
+  animation-duration: 400ms;
+  animation-timing-function: var(--ease-suave);
+}
+
+@keyframes vt-some {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-aparece {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes vt-sobe {
+  from {
+    translate: 0 8px;
+  }
+}
+@keyframes vt-desliza {
+  from {
+    translate: var(--desloca) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Anéis pontilhados do login girando devagar */
+@keyframes aneis-giro {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media print {
+  .nao-imprime {
+    display: none !important;
+  }
 }

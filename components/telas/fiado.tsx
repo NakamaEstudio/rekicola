@@ -1,0 +1,244 @@
+"use client";
+// B1 Fiado e cobrança (R32, R33, R34). Celular segue o wireframe B1;
+// a partir de 768 px, indicadores e lista em painel.
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
+import { resumoFiado } from "@/lib/dados/consultas";
+import { useLoja } from "@/lib/dados/loja";
+import { diaMes } from "@/lib/domain/datas";
+import { moeda, moedaCurta } from "@/lib/formato";
+import { AnelFiado } from "../fiado/anel";
+import { BotaoCobrar, FolhaReceber, TextoDiasSemZerar } from "../fiado/receber";
+import { CabecalhoPagina, Indicador, Linha, Painel, FaixaRolavel } from "../ds";
+import { Botao, Chip, cx, entrada, NumeroVivo, saida, Selo, useCelular } from "../ui";
+
+type Filtro = "todos" | "atrasado" | "em_aberto";
+type Ordem = "vencimento" | "sem_zerar";
+
+export function TelaFiado() {
+  const { estado, hoje } = useLoja();
+  const r = resumoFiado(estado, hoje);
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [ordem, setOrdem] = useState<Ordem>("vencimento");
+  const [receber, setReceber] = useState<string | null>(null);
+  const reduzir = useReducedMotion();
+  const celular = useCelular();
+
+  const linhas = r.linhas
+    .filter((l) => filtro === "todos" || l.fiado.status === filtro)
+    .sort((a, b) =>
+      ordem === "vencimento"
+        ? (a.fiado.vence ?? "").localeCompare(b.fiado.vence ?? "")
+        : (b.fiado.diasSemZerar ?? 0) - (a.fiado.diasSemZerar ?? 0),
+    );
+  const fracAtrasado = r.total > 0 ? r.atrasado / r.total : 0;
+  const nAtrasados = r.linhas.filter((l) => l.fiado.status === "atrasado").length;
+  // Só o primeiro da lista ganha o botão cheio (um destaque por tela)
+  const primeiro = linhas[0]?.cliente.id;
+
+  const chips = (
+    <FaixaRolavel>
+      {(
+        [
+          ["todos", "Todos"],
+          ["atrasado", "Atrasados"],
+          ["em_aberto", "No prazo"],
+        ] as const
+      ).map(([v, t]) => (
+        <Chip key={v} ativo={filtro === v} onClick={() => setFiltro(v)}>
+          {t}
+        </Chip>
+      ))}
+      <span className="mx-2 w-px shrink-0 bg-linha" />
+      <Chip ativo={ordem === "vencimento"} onClick={() => setOrdem("vencimento")}>
+        Vencimento
+      </Chip>
+      <Chip ativo={ordem === "sem_zerar"} onClick={() => setOrdem("sem_zerar")}>
+        Sem zerar
+      </Chip>
+    </FaixaRolavel>
+  );
+  const nNoPrazo = r.linhas.length - nAtrasados;
+
+  // Celular: wireframe B1, um resumo e os cartões com Cobrar e Receber.
+  if (celular) {
+    return (
+      <div className="grade gap-y-6 pt-6">
+        <motion.h1 {...entrada(0, reduzir)} className="tudo font-titulo text-3xl font-bold text-naval">
+          Fiado
+        </motion.h1>
+        <motion.section {...entrada(1, reduzir)} className="tudo cartao flex flex-col gap-4 p-4">
+          <div>
+            <p className="text-sm text-suave">
+              Seu dinheiro na rua · <span className="num">{r.linhas.length}</span> clientes
+            </p>
+            <p className="num text-4xl text-naval">
+              <NumeroVivo valor={r.total} formatar={moeda} />
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-4 pt-4 shadow-[inset_0_1px_0_var(--color-linha)]">
+            <div className="min-w-0">
+              <p className="truncate text-sm text-suave">Atrasado · {nAtrasados}</p>
+              <p className="num truncate text-xl text-atrasado">{moeda(r.atrasado)}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm text-suave">No prazo · {nNoPrazo}</p>
+              <p className="num truncate text-xl text-naval">{moeda(r.noPrazo)}</p>
+            </div>
+          </div>
+        </motion.section>
+        <motion.div {...entrada(2, reduzir)} className="tudo flex flex-col gap-2">
+          {chips}
+          <p className="text-sm text-suave">Vence dia 5 do mês seguinte · zerar = saldo em R$ 0,00</p>
+        </motion.div>
+        <ul className="tudo flex flex-col gap-2">
+          <AnimatePresence mode="popLayout">
+            {linhas.map(({ cliente: c, fiado: f }, i) => {
+              const atrasado = f.status === "atrasado";
+              const compra = f.compras.map((x) => x.data).sort().at(0);
+              return (
+                <motion.li
+                  key={c.id}
+                  layout={!reduzir}
+                  {...entrada(i + 3, reduzir)}
+                  exit={reduzir ? undefined : saida}
+                  className={cx(
+                    "flex flex-col gap-4 rounded-2xl bg-white p-4 ring-inset",
+                    c.id === primeiro ? "brilho" : "ring-1 ring-linha",
+                  )}
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 font-semibold text-pretty text-tinta">{c.nome}</p>
+                      {compra && f.vence && (
+                        <p className="truncate text-sm text-suave">
+                          Compra {diaMes(compra)} · {atrasado ? "venceu" : "vence"} {diaMes(f.vence)}
+                        </p>
+                      )}
+                      <p className="truncate text-sm">
+                        <TextoDiasSemZerar fiado={f} />
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end">
+                      <span className={cx("num text-xl", atrasado ? "text-atrasado" : "text-naval")}>{moeda(f.saldo)}</span>
+                      <span className={cx("text-xs font-semibold", atrasado ? "text-atrasado" : "text-suave")}>
+                        {atrasado ? "Atrasado" : "No prazo"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <BotaoCobrar clienteId={c.id} />
+                    <Botao variante={c.id === primeiro ? "principal" : "contorno"} onClick={() => setReceber(c.id)}>
+                      Receber
+                    </Botao>
+                  </div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
+        {linhas.length === 0 && <p className="tudo py-8 text-center text-suave">Ninguém nessa lista.</p>}
+        <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="grade gap-y-6 pt-8">
+      <motion.div {...entrada(0, reduzir)} className="tudo">
+        <CabecalhoPagina
+          titulo="Fiado"
+          linha={`${r.linhas.length} clientes devendo · ${nAtrasados} com conta atrasada`}
+        />
+      </motion.div>
+
+      <motion.div {...entrada(1, reduzir)} className="tudo grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-6">
+        <Indicador
+          rotulo="Fiado na rua"
+          valor={<NumeroVivo valor={r.total} formatar={moedaCurta} />}
+          linha={`${Math.round(fracAtrasado * 100)}% já venceu`}
+        />
+        <Indicador
+          alerta
+          rotulo="Atrasado"
+          valor={<NumeroVivo valor={r.atrasado} formatar={moedaCurta} />}
+          linha={`${nAtrasados} ${nAtrasados === 1 ? "cliente" : "clientes"}`}
+        />
+        <Indicador
+          rotulo="No prazo"
+          valor={<NumeroVivo valor={r.noPrazo} formatar={moedaCurta} />}
+          linha={`${nNoPrazo} ${nNoPrazo === 1 ? "cliente" : "clientes"}`}
+        />
+        <Indicador
+          rotulo="Clientes devendo"
+          valor={<NumeroVivo valor={r.linhas.length} formatar={(v) => String(Math.round(v))} />}
+          linha="com saldo em aberto"
+        />
+      </motion.div>
+
+      <motion.div {...entrada(2, reduzir)} className="tudo">
+        <Painel
+          titulo="Quem deve"
+          detalhe={`${linhas.length} ${linhas.length === 1 ? "cliente" : "clientes"} nesta lista`}
+          acao={chips}
+        >
+          <ul className="flex flex-col gap-2">
+            <AnimatePresence mode="popLayout">
+              {linhas.map(({ cliente: c, fiado: f }, i) => (
+                <motion.li
+                  key={c.id}
+                  layout={!reduzir}
+                  {...entrada(i + 3, reduzir)}
+                  exit={reduzir ? undefined : saida}
+                >
+                  <Linha
+                    acoesAoLado
+                    duasLinhas="celular"
+                    destaque={c.id === primeiro}
+                    inicio={<AnelFiado fiado={f} hoje={hoje} tamanho={48} espessura={6} />}
+                    titulo={c.nome}
+                    meta={<TextoDiasSemZerar fiado={f} />}
+                    fim={
+                      <div className="flex flex-col items-end xl:flex-row xl:items-center xl:gap-4">
+                        {f.vence && (
+                          <span className="hidden sm:flex">
+                            <Selo tom={f.status === "atrasado" ? "atrasado" : "aberto"}>
+                              {f.status === "atrasado" ? `${f.diasAtraso} dias atrasado` : `vence ${diaMes(f.vence)}`}
+                            </Selo>
+                          </span>
+                        )}
+                        <span
+                          className={cx(
+                            "num text-lg xl:w-32 xl:text-right",
+                            f.status === "atrasado" ? "text-atrasado" : "text-tinta",
+                          )}
+                        >
+                          {moeda(f.saldo)}
+                        </span>
+                      </div>
+                    }
+                    acoes={
+                      <div className="grid w-full grid-cols-2 gap-2 xl:flex xl:w-auto">
+                        <BotaoCobrar clienteId={c.id} pequeno className="xl:h-12" />
+                        <Botao
+                          tamanho="p"
+                          className="xl:h-12"
+                          variante={c.id === primeiro ? "principal" : "contorno"}
+                          onClick={() => setReceber(c.id)}
+                        >
+                          Receber
+                        </Botao>
+                      </div>
+                    }
+                  />
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+          {linhas.length === 0 && <p className="py-8 text-center text-suave">Ninguém nessa lista.</p>}
+        </Painel>
+      </motion.div>
+      <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
+    </div>
+  );
+}
