@@ -154,6 +154,23 @@ export function Selo({
   );
 }
 
+/**
+ * Rodapé grudado no fim da folha: o botão de ação fica sempre à vista,
+ * mesmo com o conteúdo rolando. Vai como último filho do conteúdo da Folha.
+ */
+export function RodapeFolha({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cx(
+        "sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-col gap-2 bg-white px-6 pt-4 pb-[max(24px,env(safe-area-inset-bottom))] shadow-[inset_0_1px_0_#E5E8EC]",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Bottom sheet no celular (arraste para baixo fecha); painel lateral a partir do tablet. */
 export function Folha({
   aberta,

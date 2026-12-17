@@ -14,12 +14,15 @@ export function CabecalhoPagina({
   titulo,
   linha,
   voltar,
+  inicio,
   acoes,
   className,
 }: {
   titulo: ReactNode;
   linha?: ReactNode;
   voltar?: { href: string; rotulo: string };
+  /** Avatar ou foto ao lado do título. */
+  inicio?: ReactNode;
   acoes?: ReactNode;
   className?: string;
 }) {
@@ -41,6 +44,7 @@ export function CabecalhoPagina({
             <ArrowLeft size={24} className="transition-transform group-hover:-translate-x-0.5" />
           </Ir>
         )}
+        {inicio}
         <div className="min-w-0">
           <h1 className="line-clamp-2 font-titulo text-3xl font-bold text-naval xl:truncate">{titulo}</h1>
           {linha && <p className="truncate text-sm text-suave">{linha}</p>}

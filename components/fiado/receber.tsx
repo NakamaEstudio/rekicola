@@ -20,7 +20,7 @@ import {
   oi,
 } from "@/lib/formato";
 import { AnelFiado, partesFiado } from "./anel";
-import { Botao, CampoValor, CheckDesenhado, Chip, cx, Folha, Rotulo, Selo } from "../ui";
+import { Botao, CampoValor, CheckDesenhado, Chip, cx, Folha, RodapeFolha, Rotulo, Selo } from "../ui";
 
 const FORMAS_RECEBER: FormaPagamento[] = ["dinheiro", "pix_pj", "pix_pf", "cheque", "cartao"];
 
@@ -199,9 +199,11 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
         )}
       </div>
 
-      <Botao tamanho="g" disabled={valor <= 0} onClick={confirmar} className="w-full">
-        Confirmar {valor > 0 ? moeda(valor) : ""}
-      </Botao>
+      <RodapeFolha>
+        <Botao tamanho="g" disabled={valor <= 0} onClick={confirmar} className="w-full">
+          Confirmar {valor > 0 ? moeda(valor) : ""}
+        </Botao>
+      </RodapeFolha>
     </div>
   );
 }
@@ -255,9 +257,11 @@ function Recibo({
           </motion.li>
         ))}
       </ul>
-      <Botao tamanho="g" className="w-full" onClick={aoFechar}>
-        Pronto
-      </Botao>
+      <RodapeFolha>
+        <Botao tamanho="g" className="w-full" onClick={aoFechar}>
+          Pronto
+        </Botao>
+      </RodapeFolha>
     </div>
   );
 }

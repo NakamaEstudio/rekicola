@@ -357,7 +357,7 @@ function MenuLateral({ caminho, papel }: { caminho: string; papel: Papel }) {
                         size={24}
                         className={cx(
                           "relative shrink-0",
-                          a ? "text-turquesa" : "text-suave",
+                          a ? "text-white" : "text-suave",
                         )}
                       />
                       <span className="relative min-w-0 flex-1 truncate">

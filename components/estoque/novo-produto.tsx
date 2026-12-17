@@ -9,6 +9,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { SEM_CATEGORIA, type Produto } from "@/lib/dados/tipos";
 import { MARGEM_PADRAO, precoSugerido } from "@/lib/domain/preco";
 import { lerValor, moeda } from "@/lib/formato";
+import { CampoFoto, FotoProduto } from "../imagens";
 import { Botao, Chip, cx, Rotulo } from "../ui";
 import { CAMPO, Campo, lucroUnidade, margemDoPreco, Passo, textoValor } from "./comum";
 
@@ -34,6 +35,7 @@ export function FormProduto({
 
   const [nome, setNome] = useState(atual?.nome ?? nomeInicial ?? "");
   const [descricao, setDescricao] = useState(atual?.descricao ?? "");
+  const [foto, setFoto] = useState<string | undefined>(atual?.foto);
   const [sku, setSku] = useState(atual?.sku ?? proximoSku(estado.produtos));
   const [categoria, setCategoria] = useState(atual?.categoria ?? SEM_CATEGORIA);
   const [fornecedorId, setFornecedorId] = useState<string | undefined>(atual?.fornecedorId);
@@ -97,6 +99,7 @@ export function FormProduto({
       margem: Math.round(margemFinal * 10000) / 10000,
       minimo: Math.max(1, minimo),
       estoque: atual?.estoque ?? estoqueInicial,
+      foto,
     };
     agir(editando ? { tipo: "editar_produto", produto } : { tipo: "novo_produto", produto, data: hoje });
     aoSalvar(produto.id);
@@ -134,6 +137,13 @@ export function FormProduto({
           value={descricao}
           onChange={(e) => setDescricao(e.target.value)}
           placeholder="Lata, para fórmica e laminado"
+        />
+        <CampoFoto
+          rotulo="Foto"
+          valor={foto}
+          aoMudar={setFoto}
+          previa={<FotoProduto produto={{ sku: sku || "?", nome, foto, categoria }} tamanho={64} />}
+          dica="Ajuda a achar o produto na venda"
         />
         <Campo
           rotulo="Código"

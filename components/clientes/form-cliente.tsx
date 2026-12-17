@@ -19,6 +19,7 @@ import {
   tipoDocumento,
 } from "@/lib/domain/enderecos";
 import { FaixaRolavel } from "../ds";
+import { AvatarCliente, CampoFoto } from "../imagens";
 import { Botao, Chip, cx, Folha, Rotulo } from "../ui";
 
 type Modo = "cep" | "aqui" | "digitar";
@@ -62,6 +63,9 @@ function FormCliente({
   aoSalvar: (id: string, vender: boolean) => void;
 }) {
   const { estado, agir, hoje } = useLoja();
+  // O id nasce já no formulário para a prévia do avatar ser a definitiva
+  const [id] = useState(() => inicial?.id ?? novoId("c"));
+  const [foto, setFoto] = useState<string | undefined>(inicial?.foto);
   const [nome, setNome] = useState(inicial?.nome ?? "");
   const [contato, setContato] = useState(inicial?.contato ?? "");
   const [whats, setWhats] = useState(mascaraWhatsApp(inicial?.whatsapp ?? ""));
@@ -141,7 +145,8 @@ function FormCliente({
     const lng = posicao?.lng ?? (inicial && inicial.cidade === cidade ? inicial.lng : centro?.lng ?? CIDADES[0].lng);
     const limpo = (t: string) => t.trim() || undefined;
     const c: Cliente = {
-      ...(inicial ?? { id: novoId("c"), ativo: true, desde: hoje }),
+      ...(inicial ?? { id, ativo: true, desde: hoje }),
+      foto,
       nome: nome.trim(),
       contato: contato.trim(),
       whatsapp: whatsDigitos,
@@ -183,6 +188,13 @@ function FormCliente({
           dica="Marcenaria do Zé"
           erro={tentou ? erros.nome : null}
           autoFocus={!inicial}
+        />
+        <CampoFoto
+          rotulo="Foto (opcional)"
+          valor={foto}
+          aoMudar={setFoto}
+          previa={<AvatarCliente cliente={{ id, nome, foto }} tamanho={64} />}
+          dica="Fachada ou quem atende. Sem foto, fica o desenho."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo rotulo="Quem atende" valor={contato} aoMudar={setContato} dica="Nome do contato" />

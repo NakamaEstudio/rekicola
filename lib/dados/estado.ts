@@ -22,6 +22,8 @@ export const VERSAO = 4;
 
 export type Estado = {
   versao: typeof VERSAO;
+  /** Já recebeu as fotos de exemplo dos produtos (estado salvo antes delas). */
+  fotosDeExemplo?: boolean;
   /** Login simulado (WhatsApp + código). No Supabase vira a sessão. */
   logado: boolean;
   perfilId: string;
@@ -43,6 +45,7 @@ export type Estado = {
 export function estadoInicial(): Estado {
   return structuredClone({
     versao: VERSAO,
+    fotosDeExemplo: true,
     logado: false,
     perfilId: "p-renato",
     clientes: seed.clientes,

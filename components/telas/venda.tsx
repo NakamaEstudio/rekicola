@@ -38,6 +38,7 @@ import {
 } from "@/lib/domain/preco";
 import { lerValor, moeda, NOME_FORMA, pct } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
+import { AvatarCliente, FotoProduto } from "../imagens";
 import { documentoPadrao, SeletorDocumento } from "../fiado/receber";
 import { PassoEntrega } from "../venda/entrega";
 import { Busca, CabecalhoPagina } from "../ds";
@@ -53,6 +54,7 @@ import {
   NumeroVivo,
   Rotulo,
   Selo,
+  RodapeFolha,
 } from "../ui";
 
 type Linha = { chave: string; item: ItemVenda; precoTexto: string };
@@ -136,7 +138,8 @@ function EscolherCliente() {
               onClick={() => ir(`/venda?cliente=${c.id}`)}
               className="group pressiona cartao flex w-full items-center justify-between gap-4 p-4 lg:p-6 text-left hover:shadow-[0_16px_40px_-16px_rgb(15_27_45/0.24)]"
             >
-              <span className="min-w-0">
+              <AvatarCliente cliente={c} tamanho={40} />
+              <span className="min-w-0 flex-1">
                 <ViewTransition
                   name={`cliente-${c.id}`}
                   share="morph"
@@ -800,9 +803,7 @@ function BuscaProduto({
               onClick={() => aoEscolher(p)}
               className="pressiona flex w-full items-center gap-4 rounded-2xl px-2 py-2 text-left hover:bg-fundo"
             >
-              <span className="num grid size-10 shrink-0 place-items-center rounded-2xl bg-white ring-1 ring-linha ring-inset text-naval">
-                {p.sku}
-              </span>
+              <FotoProduto produto={p} tamanho={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.nome}</span>
                 <span className="text-sm text-suave">tem {p.estoque}</span>
@@ -865,20 +866,22 @@ function ItemForaDaLista({
           className={`num ${campo}`}
         />
       </div>
-      <Botao
-        tamanho="g"
-        disabled={!ok}
-        onClick={() =>
-          aoAdicionar({
-            nome: nome.trim(),
-            qtd: Number(qtd),
-            preco: lerValor(preco),
-            custo: lerValor(custo),
-          })
-        }
-      >
-        Pôr na venda
-      </Botao>
+      <RodapeFolha>
+        <Botao
+          tamanho="g"
+          disabled={!ok}
+          onClick={() =>
+            aoAdicionar({
+              nome: nome.trim(),
+              qtd: Number(qtd),
+              preco: lerValor(preco),
+              custo: lerValor(custo),
+            })
+          }
+        >
+          Pôr na venda
+        </Botao>
+      </RodapeFolha>
     </div>
   );
 }

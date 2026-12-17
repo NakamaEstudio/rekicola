@@ -45,6 +45,8 @@ export type Cliente = {
   /** R40: reativado à mão; a contagem de inatividade recomeça daqui. */
   reativadoEm?: DataISO;
   inativadoEm?: DataISO;
+  /** Foto da fachada ou do contato. Sem foto, o app desenha um avatar. */
+  foto?: string;
 };
 
 /** R43: geral, ideia de produto, preço ou concorrência; "faltou" vem da venda (R16). */
@@ -156,6 +158,8 @@ export type Produto = {
   margem: number;
   minimo: number;
   estoque: number;
+  /** Caminho em /public ou foto tirada no app (data URL reduzida). */
+  foto?: string;
 };
 
 /** R48: motivo do ajuste de estoque. */

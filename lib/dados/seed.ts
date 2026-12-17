@@ -110,6 +110,36 @@ export const produtos: Produto[] = [
   { id: "pr-90", sku: "90", nome: "Removedor de cola 1\u00a0L", descricao: "Limpa cola de contato do laminado", categoria: "Limpeza", fornecedorId: "f-quimica", custo: 22, margem: 0.25, minimo: 8, estoque: 9 },
 ];
 
+/**
+ * Fotos de exemplo do Unsplash (licença Unsplash: uso comercial livre, sem
+ * crédito obrigatório), escolhidas sem marca à vista. Vêm do servidor do
+ * Unsplash; sem internet, o app mostra o ícone da categoria. Produto sem
+ * foto parecida fica com o ícone. Na versão real, a foto é a do produto.
+ */
+const FOTOS: Record<string, string> = {
+  "pr-57": "photo-1629397545188-cf2da30db99b", // lata lisa
+  "pr-58": "photo-1629397545234-6b90d2ac2476", // lata lisa
+  "pr-13": "photo-1536786724684-63545518d243", // frasco de cola branca
+  "pr-45": "photo-1614162063681-1adc832305b1", // tubo de cola
+  "pr-3": "photo-1639593051524-3dc5dcfd7a27", // fita de borda branca
+  "pr-4": "photo-1639593051524-3dc5dcfd7a27",
+  "pr-8": "photo-1641757630050-a3aff1f58387", // lâmina de madeira em tiras
+  "pr-9": "photo-1641757630050-a3aff1f58387",
+  "pr-35": "photo-1731575131896-c8bd19209358", // rolos de fita crepe
+  "pr-15": "photo-1738966523831-0ee869d5a8ca", // trilhos de corrediça
+  "pr-17": "photo-1693892985308-44965a6060d1", // puxador em porta
+  "pr-71": "photo-1613945831677-383c19ad7721", // parafusos
+  "pr-72": "photo-1641937725629-2adda0f55251", // parafusos
+  "pr-60": "photo-1758077225132-3f5eadb07d64", // lixa
+  "pr-61": "photo-1758077225435-bbc7650d1ab5", // lixa
+  "pr-80": "photo-1621311628119-541de72ef3aa", // fresas
+};
+
+export const fotoDeExemplo = (id: string) =>
+  FOTOS[id] ? `https://images.unsplash.com/${FOTOS[id]}?w=240&h=240&fit=crop&q=70&auto=format` : undefined;
+
+for (const p of produtos) p.foto = fotoDeExemplo(p.id);
+
 function item(sku: string, qtd: number): ItemVenda {
   const p = produtos.find((x) => x.sku === sku);
   if (!p) throw new Error(`Produto ${sku} não existe no seed`);

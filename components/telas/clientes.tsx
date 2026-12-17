@@ -9,6 +9,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { dataCurta, diaMes, somarDias } from "@/lib/domain/datas";
 import { linkWhatsApp, moeda, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
+import { AvatarCliente } from "../imagens";
 import { Busca, CabecalhoPagina, Linha, Painel, FaixaRolavel } from "../ds";
 import { Ir, useIr } from "../nav";
 import { Botao, BotaoRedondo, Chip, cx, entrada, saida } from "../ui";
@@ -117,6 +118,7 @@ export function TelaClientes() {
                   <Linha
                     className="relative h-full transition-shadow hover:shadow-cartao"
                     duasLinhas="celular"
+                    inicio={<AvatarCliente cliente={c} />}
                     titulo={
                       // O link cobre a linha toda; o WhatsApp fica por cima dele
                       <Ir href={`/clientes/ficha?id=${c.id}`} className="after:absolute after:inset-0 after:rounded-2xl after:content-['']">

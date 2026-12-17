@@ -11,6 +11,7 @@ import { diaMes } from "@/lib/domain/datas";
 import { statusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
 import { moeda, pct } from "@/lib/formato";
+import { FotoProduto } from "../imagens";
 import { Botao, Chip, cx, entrada, Rotulo, Selo } from "../ui";
 import { Campo, lucroUnidade, Passo } from "./comum";
 
@@ -104,9 +105,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <div className="flex items-start gap-4">
-          <span className="num grid size-12 shrink-0 place-items-center rounded-2xl bg-white text-naval ring-1 ring-linha ring-inset">
-            {p.sku}
-          </span>
+          <FotoProduto produto={p} tamanho={64} />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 font-semibold text-tinta">{p.nome}</p>
             <p className="truncate text-sm text-suave">{[p.categoria, p.descricao].filter(Boolean).join(" · ")}</p>

@@ -9,6 +9,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
 import { moeda } from "@/lib/formato";
+import { FotoProduto } from "../imagens";
 import { Busca, CabecalhoPagina, Indicador, Linha, Painel, FaixaRolavel } from "../ds";
 import { DarEntrada } from "../estoque/dar-entrada";
 import { FichaProduto } from "../estoque/ficha-produto";
@@ -89,10 +90,10 @@ export function TelaEstoque() {
                 className="w-full xl:w-72"
               />
               <div className="grid w-full grid-cols-2 gap-2 xl:flex xl:w-auto">
-                <Botao variante="contorno" onClick={() => setAberta({ tipo: "novo" })}>
+                <Botao variante="contorno" className="whitespace-nowrap px-3" onClick={() => setAberta({ tipo: "novo" })}>
                   <Plus size={16} /> Novo produto
                 </Botao>
-                <Botao onClick={() => setAberta({ tipo: "entrada" })}>
+                <Botao className="whitespace-nowrap px-3" onClick={() => setAberta({ tipo: "entrada" })}>
                   <PackagePlus size={16} /> Dar entrada
                 </Botao>
               </div>
@@ -155,7 +156,8 @@ export function TelaEstoque() {
                   <Linha
                     className="h-full"
                     duasLinhas="celular"
-                    titulo={`${p.sku} · ${p.nome}`}
+                    inicio={<FotoProduto produto={p} />}
+                    titulo={p.nome}
                     meta={`${p.categoria} · mín. ${p.minimo} · ${moeda(precoSugerido(p.custo, p.margem))}`}
                     meta2={fornecedor(p.fornecedorId)}
                     fim={

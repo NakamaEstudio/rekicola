@@ -138,7 +138,7 @@ export function TelaRadar() {
                 const c = clientes.get(o.clienteId);
                 return (
                   <motion.li key={o.id} layout={!reduzir} {...entrada(i + 4, reduzir)} exit={reduzir ? undefined : saida}>
-                    <CartaoNota nota={o} cliente={c ? { id: c.id, nome: c.nome, cidade: c.cidade } : undefined} />
+                    <CartaoNota nota={o} cliente={c ? { id: c.id, nome: c.nome, cidade: c.cidade, foto: c.foto } : undefined} />
                   </motion.li>
                 );
               })}

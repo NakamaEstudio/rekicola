@@ -9,6 +9,7 @@ import { useLoja } from "@/lib/dados/loja";
 import type { EtiquetaObservacao, Observacao } from "@/lib/dados/tipos";
 import { haQuanto } from "@/lib/domain/datas";
 import { lerValor, moeda } from "@/lib/formato";
+import { AvatarCliente } from "../imagens";
 import { Ir } from "../nav";
 import { Botao, Chip, cx, Selo } from "../ui";
 
@@ -110,7 +111,7 @@ export function CartaoNota({
 }: {
   nota: Observacao;
   /** No Radar: nome e cidade do cliente, com o link "Abrir cliente". */
-  cliente?: { id: string; nome: string; cidade: string };
+  cliente?: { id: string; nome: string; cidade: string; foto?: string };
   acao?: React.ReactNode;
 }) {
   const { agir, hoje } = useLoja();
@@ -151,9 +152,12 @@ export function CartaoNota({
           {cliente ? (
             <Ir
               href={`/clientes/ficha?id=${cliente.id}`}
-              className="group min-w-0 truncate text-sm font-semibold text-naval underline-offset-2 hover:underline"
+              className="group flex min-w-0 items-center gap-2 text-sm font-semibold text-naval"
             >
-              {cliente.nome} <span className="font-normal text-suave">· {cliente.cidade}</span>
+              <AvatarCliente cliente={cliente} tamanho={32} />
+              <span className="min-w-0 truncate underline-offset-2 group-hover:underline">
+                {cliente.nome} <span className="font-normal text-suave">· {cliente.cidade}</span>
+              </span>
             </Ir>
           ) : (
             <Selo tom={nota.etiqueta === "produto" ? "naval" : "neutro"}>{et.curto}</Selo>

@@ -21,6 +21,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { diaMes, dataCurta, haQuanto, mesAno, somarDias } from "@/lib/domain/datas";
 import { linkMapa, linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
+import { AvatarCliente } from "../imagens";
 import { CartaoNota, NovaNota } from "../clientes/notas";
 import { CabecalhoPagina, Indicador, Painel } from "../ds";
 import { BotaoCobrar, FolhaReceber } from "../fiado/receber";
@@ -81,11 +82,19 @@ function Ficha({ id }: { id: string | null }) {
         <CabecalhoPagina
           voltar={{ href: "/clientes", rotulo: "Voltar para clientes" }}
           titulo={c.nome}
+          inicio={<AvatarCliente cliente={c} tamanho={48} className="hidden sm:block" />}
           linha={[c.bairro, c.cidade].filter(Boolean).join(", ") + (doc ? ` · ${doc}` : "")}
           acoes={
-            <Botao variante="contorno" onClick={() => setEditar(true)}>
-              <Pencil size={16} /> Editar
-            </Botao>
+            <>
+              {/* No celular o avatar desce para cá, para o nome não espremer */}
+              <span className="flex min-w-0 flex-1 items-center gap-2 sm:hidden">
+                <AvatarCliente cliente={c} tamanho={40} />
+                <span className="truncate text-sm text-suave">{c.contato ? `Fala com ${c.contato}` : "Sem contato"}</span>
+              </span>
+              <Botao variante="contorno" onClick={() => setEditar(true)}>
+                <Pencil size={16} /> Editar
+              </Botao>
+            </>
           }
         />
       </motion.div>
