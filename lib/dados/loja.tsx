@@ -3,7 +3,7 @@
 // Na fase do Supabase, só este arquivo troca de implementação.
 import { createContext, use, useEffect, useReducer, type ReactNode } from "react";
 import { HOJE } from "./seed";
-import { estadoInicial, redutor, type Acao, type Estado } from "./estado";
+import { estadoInicial, redutor, VERSAO, type Acao, type Estado } from "./estado";
 
 const CHAVE = "rekicola:prototipo";
 
@@ -12,7 +12,7 @@ function carregar(): Estado {
     const salvo = localStorage.getItem(CHAVE);
     if (salvo) {
       const e = JSON.parse(salvo) as Estado;
-      if (e.versao === 3) return e;
+      if (e.versao === VERSAO) return e;
     }
   } catch {
     // dado corrompido: volta ao exemplo

@@ -2,25 +2,34 @@
 // No Supabase, cada ação vira uma escrita (ou RPC) nas tabelas equivalentes.
 import type { CustosDia } from "../domain/rota";
 import * as seed from "./seed";
-import type {
-  Cliente,
-  DiaRota,
-  MovimentoEstoque,
-  Observacao,
-  PagamentoFiado,
-  Produto,
-  Rota,
-  Venda,
+import {
+  SEM_CATEGORIA,
+  type Cliente,
+  type DiaRota,
+  type Fornecedor,
+  type MotivoAjuste,
+  type MovimentoEstoque,
+  type Observacao,
+  type PagamentoFiado,
+  type Produto,
+  type Rota,
+  type Venda,
 } from "./tipos";
+import type { DataISO } from "../domain/datas";
+
+/** Sobe quando o formato muda: o aparelho descarta o estado antigo. */
+export const VERSAO = 4;
 
 export type Estado = {
-  versao: 3;
+  versao: typeof VERSAO;
   /** Login simulado (WhatsApp + código). No Supabase vira a sessão. */
   logado: boolean;
   perfilId: string;
   clientes: Cliente[];
   rotas: Rota[];
   produtos: Produto[];
+  categorias: string[];
+  fornecedores: Fornecedor[];
   vendas: Venda[];
   pagamentos: PagamentoFiado[];
   observacoes: Observacao[];
@@ -33,16 +42,18 @@ export type Estado = {
 
 export function estadoInicial(): Estado {
   return structuredClone({
-    versao: 3,
+    versao: VERSAO,
     logado: false,
     perfilId: "p-renato",
     clientes: seed.clientes,
     rotas: seed.rotas,
     produtos: seed.produtos,
+    categorias: seed.categorias,
+    fornecedores: seed.fornecedores,
     vendas: seed.vendas,
     pagamentos: seed.pagamentos,
     observacoes: seed.observacoes,
-    movimentos: [],
+    movimentos: seed.movimentos,
     dia: seed.diaDeHoje,
     online: true,
     pendentes: 0,
@@ -66,7 +77,33 @@ export type Acao =
   | { tipo: "observar"; observacao: Observacao }
   | { tipo: "resolver_obs"; id: string }
   | { tipo: "fechar_dia"; custos: CustosDia }
-  | { tipo: "reabrir_dia" };
+  | { tipo: "reabrir_dia" }
+  // Clientes (C2, C3)
+  | { tipo: "novo_cliente"; cliente: Cliente }
+  | { tipo: "editar_cliente"; cliente: Cliente }
+  | { tipo: "inativar_cliente"; clienteId: string; data: DataISO }
+  | { tipo: "reativar_cliente"; clienteId: string; data: DataISO }
+  | { tipo: "chamar_de_volta"; clienteId: string; data: DataISO }
+  // Estoque (D2, D3, D4)
+  | { tipo: "novo_produto"; produto: Produto; data: DataISO }
+  | { tipo: "editar_produto"; produto: Produto }
+  | {
+      tipo: "dar_entrada";
+      data: DataISO;
+      fornecedorId?: string;
+      itens: { produtoId: string; qtd: number; custo: number }[];
+    }
+  | {
+      tipo: "ajustar_estoque";
+      produtoId: string;
+      contado: number;
+      motivo: MotivoAjuste;
+      nota?: string;
+      data: DataISO;
+    }
+  | { tipo: "nova_categoria"; nome: string }
+  | { tipo: "excluir_categoria"; nome: string }
+  | { tipo: "novo_fornecedor"; fornecedor: Fornecedor };
 
 /** Ações que geram registro: sem sinal, vão para a fila (R08). */
 const GRAVAM = new Set<Acao["tipo"]>([
@@ -81,6 +118,18 @@ const GRAVAM = new Set<Acao["tipo"]>([
   "observar",
   "resolver_obs",
   "fechar_dia",
+  "novo_cliente",
+  "editar_cliente",
+  "inativar_cliente",
+  "reativar_cliente",
+  "chamar_de_volta",
+  "novo_produto",
+  "editar_produto",
+  "dar_entrada",
+  "ajustar_estoque",
+  "nova_categoria",
+  "excluir_categoria",
+  "novo_fornecedor",
 ]);
 
 let seq = 0;
@@ -254,6 +303,145 @@ function aplicar(e: Estado, a: Acao): Estado {
       return { ...e, dia: { ...e.dia, fechado: true, custos: a.custos } };
     case "reabrir_dia":
       return { ...e, dia: { ...e.dia, fechado: false } };
+
+    case "novo_cliente":
+      if (e.clientes.some((c) => c.id === a.cliente.id)) return e;
+      return { ...e, clientes: [...e.clientes, a.cliente] };
+    case "editar_cliente":
+      return { ...e, clientes: e.clientes.map((c) => (c.id === a.cliente.id ? a.cliente : c)) };
+    case "inativar_cliente":
+      // R40: inativo sai da rota (só as paradas que ainda não aconteceram)
+      return {
+        ...e,
+        clientes: e.clientes.map((c) =>
+          c.id === a.clienteId ? { ...c, ativo: false, inativadoEm: a.data } : c,
+        ),
+        dia: {
+          ...e.dia,
+          visitas: e.dia.visitas.filter(
+            (v) => !(v.clienteId === a.clienteId && v.resultado === "a_visitar"),
+          ),
+        },
+      };
+    case "reativar_cliente":
+      return {
+        ...e,
+        clientes: e.clientes.map((c) =>
+          c.id === a.clienteId
+            ? { ...c, ativo: true, reativadoEm: a.data, inativadoEm: undefined }
+            : c,
+        ),
+      };
+    case "chamar_de_volta":
+      return {
+        ...e,
+        clientes: e.clientes.map((c) =>
+          c.id === a.clienteId && !c.chamadas?.includes(a.data)
+            ? { ...c, chamadas: [...(c.chamadas ?? []), a.data] }
+            : c,
+        ),
+      };
+
+    case "novo_produto": {
+      const p = a.produto;
+      // R44: o código é a chave do "6x57"; não pode repetir
+      if (e.produtos.some((x) => x.id === p.id || x.sku === p.sku)) return e;
+      const categorias = e.categorias.includes(p.categoria) || p.categoria === SEM_CATEGORIA
+        ? e.categorias
+        : [...e.categorias, p.categoria];
+      const movimentos =
+        p.estoque > 0
+          ? [
+              ...e.movimentos,
+              {
+                id: novoId("mv"),
+                produtoId: p.id,
+                data: a.data,
+                tipo: "entrada" as const,
+                qtd: p.estoque,
+                custo: p.custo,
+                fornecedorId: p.fornecedorId,
+              },
+            ]
+          : e.movimentos;
+      return { ...e, produtos: [...e.produtos, p], categorias, movimentos };
+    }
+    case "editar_produto": {
+      const p = a.produto;
+      if (e.produtos.some((x) => x.id !== p.id && x.sku === p.sku)) return e;
+      const categorias = e.categorias.includes(p.categoria) || p.categoria === SEM_CATEGORIA
+        ? e.categorias
+        : [...e.categorias, p.categoria];
+      // O estoque só muda por entrada, venda ou ajuste: a edição não mexe nele
+      return {
+        ...e,
+        categorias,
+        produtos: e.produtos.map((x) => (x.id === p.id ? { ...p, estoque: x.estoque } : x)),
+      };
+    }
+    case "dar_entrada": {
+      const itens = a.itens.filter((i) => i.qtd > 0 && e.produtos.some((p) => p.id === i.produtoId));
+      if (itens.length === 0) return e;
+      const porId = new Map(itens.map((i) => [i.produtoId, i]));
+      return {
+        ...e,
+        // R47: o custo novo vale para o estoque inteiro daquele produto
+        produtos: e.produtos.map((p) => {
+          const i = porId.get(p.id);
+          return i ? { ...p, estoque: p.estoque + i.qtd, custo: i.custo } : p;
+        }),
+        movimentos: [
+          ...e.movimentos,
+          ...itens.map((i) => ({
+            id: novoId("mv"),
+            produtoId: i.produtoId,
+            data: a.data,
+            tipo: "entrada" as const,
+            qtd: i.qtd,
+            custo: i.custo,
+            custoAntes: e.produtos.find((p) => p.id === i.produtoId)?.custo,
+            fornecedorId: a.fornecedorId,
+          })),
+        ],
+      };
+    }
+    case "ajustar_estoque": {
+      // R48: não é venda e não entra no fechamento; só acerta a contagem
+      const p = e.produtos.find((x) => x.id === a.produtoId);
+      if (!p || a.contado < 0 || a.contado === p.estoque) return e;
+      return {
+        ...e,
+        produtos: e.produtos.map((x) => (x.id === p.id ? { ...x, estoque: a.contado } : x)),
+        movimentos: [
+          ...e.movimentos,
+          {
+            id: novoId("mv"),
+            produtoId: p.id,
+            data: a.data,
+            tipo: "ajuste",
+            qtd: a.contado - p.estoque,
+            antes: p.estoque,
+            motivo: a.motivo,
+            nota: a.nota,
+          },
+        ],
+      };
+    }
+    case "nova_categoria": {
+      const nome = a.nome.trim();
+      if (!nome || nome === SEM_CATEGORIA || e.categorias.some((c) => c.toLowerCase() === nome.toLowerCase())) return e;
+      return { ...e, categorias: [...e.categorias, nome] };
+    }
+    case "excluir_categoria":
+      // R45: os produtos dela ficam "sem categoria"
+      return {
+        ...e,
+        categorias: e.categorias.filter((c) => c !== a.nome),
+        produtos: e.produtos.map((p) => (p.categoria === a.nome ? { ...p, categoria: SEM_CATEGORIA } : p)),
+      };
+    case "novo_fornecedor":
+      if (e.fornecedores.some((f) => f.id === a.fornecedor.id)) return e;
+      return { ...e, fornecedores: [...e.fornecedores, a.fornecedor] };
   }
 }
 

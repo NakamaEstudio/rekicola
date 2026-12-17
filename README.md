@@ -26,12 +26,25 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 | Pasta | O que tem |
 |---|---|
 | `app/` | Rotas do Next (cada página monta uma tela de `components/telas`) |
-| `components/telas/` | Telas: rota, venda, fiado, clientes, estoque, fechar o dia, entrar |
+| `components/telas/` | Telas: rota, venda, fiado, clientes, ficha do cliente, radar de ideias, estoque, fechar o dia, entrar |
+| `components/clientes/` | Cadastro de cliente (C3) e notas com etiqueta (R43) |
+| `components/estoque/` | Novo produto (D3), dar entrada (D2), ficha do produto com ajuste (D4) |
 | `components/ds.tsx` | Peças do design system: cabeçalho, indicador, painel, linha, busca |
 | `components/ui.tsx` | Botões, chips, selos, folha (bottom sheet), número animado |
 | `components/moldura.tsx` | Menu lateral, barra de baixo, faixa de sinal |
 | `lib/domain/` | Regras de negócio puras, com testes |
 | `lib/dados/` | Estado do protótipo e dados de exemplo; só `loja.tsx` muda na troca para o Supabase |
+
+## Telas por fluxo
+
+| Fluxo | Onde |
+|---|---|
+| C1 Clientes, C3 Novo cliente | `/clientes` (botão "Novo cliente"; também em Vender → "Cliente novo") |
+| C2 Ficha do cliente | `/clientes/ficha?id=…` (toque no nome na lista, ou "Abrir cliente" no Radar) |
+| C4 Radar de ideias | `/radar` (menu lateral; no celular, pela tela de Clientes) |
+| D1 Estoque, D2 Dar entrada, D3 Novo produto, D4 Ajustar | `/estoque` (toque no produto abre a ficha com Editar e Ajustar) |
+
+O estado salvo no aparelho tem versão (`VERSAO` em `lib/dados/estado.ts`). Quando o formato muda, o aparelho volta aos dados de exemplo e pede o login de novo.
 
 ## Design system
 

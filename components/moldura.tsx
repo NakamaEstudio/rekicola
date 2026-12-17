@@ -17,6 +17,7 @@ import {
   LogOut,
   Package,
   Plus,
+  Radar,
   RotateCcw,
   Route,
   Users,
@@ -261,6 +262,9 @@ function Aba({ item, ativa }: { item: Item; ativa: boolean }) {
   );
 }
 
+/** C4: fica no menu lateral; no celular entra pela tela de Clientes (a barra não tem lugar). */
+const RADAR: Item = { href: "/radar", rotulo: "Radar de ideias", icone: Radar };
+
 /** Grupos do menu lateral (desktop), como na referência: rótulo + itens. */
 const GRUPOS: Record<Papel, { titulo: string; itens: Item[] }[]> = {
   dono: [
@@ -268,11 +272,11 @@ const GRUPOS: Record<Papel, { titulo: string; itens: Item[] }[]> = {
       titulo: "Dia",
       itens: [MENU.dono[0], { href: "/venda", rotulo: "Vender", icone: Plus }],
     },
-    { titulo: "Cadastros", itens: MENU.dono.slice(1) },
+    { titulo: "Cadastros", itens: [...MENU.dono.slice(1), RADAR] },
   ],
   admin: [
     { titulo: "Mês", itens: [MENU.admin[0], MENU.admin[3]] },
-    { titulo: "Cadastros", itens: [MENU.admin[1], MENU.admin[2]] },
+    { titulo: "Cadastros", itens: [MENU.admin[1], MENU.admin[2], RADAR] },
   ],
   contadora: [{ titulo: "Conferência", itens: MENU.contadora }],
 };
@@ -490,6 +494,8 @@ function useToqueDuranteTransicao(ref: React.RefObject<HTMLElement | null>) {
     function aoTocar(e: MouseEvent) {
       const area = ref.current;
       if (!e.isTrusted || !area || area.contains(e.target as Node)) return;
+      // Folha aberta por cima da barra: o toque é dela, não da barra
+      if ((e.target as Element | null)?.closest?.('[role="dialog"]')) return;
       const alvo = [...area.querySelectorAll<HTMLElement>("a, button")].find(
         (el) => {
           const r = el.getBoundingClientRect();

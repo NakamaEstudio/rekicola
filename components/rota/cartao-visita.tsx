@@ -29,7 +29,7 @@ import { novoId } from "@/lib/dados/estado";
 import { diasEntre } from "@/lib/domain/datas";
 import { useLoja } from "@/lib/dados/loja";
 import type { Visita } from "@/lib/dados/tipos";
-import { linkMapa, linkWhatsApp, moeda } from "@/lib/formato";
+import { linkMapa, linkWhatsApp, moeda, oi } from "@/lib/formato";
 import { Ladrilho } from "../ds";
 import { Botao, BotaoRedondo, cx, Selo } from "../ui";
 
@@ -53,7 +53,7 @@ export function CartaoVisita({
   const controles = useDragControls();
   const c = cliente(estado, visita.clienteId);
   const fiado = fiadoDo(estado, c.id, hoje);
-  const obs = observacoesPendentes(estado, c.id);
+  const obs = observacoesPendentes(estado, c.id, ["geral", "faltou"]);
   const ultima = ultimaCompra(estado, c.id);
   const reduzir = useReducedMotion();
   const atrasado = fiado.status === "atrasado";
@@ -97,7 +97,7 @@ export function CartaoVisita({
             )}
           </div>
             <p className="truncate text-sm text-suave">
-              {c.cidade} · {ultima ? `pedido ${haDias(ultima, hoje)}` : "nunca comprou"}
+              {c.cidade && `${c.cidade} · `}{ultima ? `pedido ${haDias(ultima, hoje)}` : "nunca comprou"}
             </p>
         </div>
         {visita.foraDaRota ? (
@@ -170,7 +170,7 @@ export function CartaoVisita({
       <div className="grid grid-cols-[48px_48px_minmax(0,1fr)_minmax(0,1fr)] gap-2 md:pl-16">
         <BotaoRedondo
           rotulo="WhatsApp"
-          href={linkWhatsApp(c.whatsapp, `Oi, ${c.contato}! Aqui é o Renato, da Rekicola.`)}
+          href={linkWhatsApp(c.whatsapp, `${oi(c.contato)} Aqui é o Renato, da Rekicola.`)}
         >
           <MessageCircle size={24} />
         </BotaoRedondo>

@@ -17,6 +17,7 @@ import {
   moeda,
   NOME_DOCUMENTO,
   NOME_FORMA,
+  oi,
 } from "@/lib/formato";
 import { AnelFiado, partesFiado } from "./anel";
 import { Botao, CampoValor, CheckDesenhado, Chip, cx, Folha, Rotulo, Selo } from "../ui";
@@ -72,7 +73,7 @@ export function linkCobrar(
   hoje: string,
 ) {
   const partes = [
-    `Oi, ${contato}! Aqui é o Renato, da Rekicola.`,
+    `${oi(contato)} Aqui é o Renato, da Rekicola.`,
     `O fiado está em ${moeda(fiado.saldo)}${fiado.status === "atrasado" && fiado.vence ? `, venceu dia ${diaMes(fiado.vence)}` : fiado.vence ? `, vence dia ${diaMes(fiado.vence)}` : ""}.`,
     fiado.ultimoZerado ? `A última vez que zerou foi em ${diaMes(fiado.ultimoZerado)}.` : "",
     `Passo aí ${dataCurta(somarDias(hoje, 7))}. Pode ser?`,

@@ -46,6 +46,11 @@ export const NOME_DOCUMENTO: Record<DocumentoFiscal, string> = {
   cupom: "Cupom fiscal",
 };
 
+/** Saudação da mensagem pronta; o contato é opcional no cadastro (R37). */
+export function oi(contato: string) {
+  return contato.trim() ? `Oi, ${contato.trim()}!` : "Oi, tudo bem?";
+}
+
 export function linkWhatsApp(numero: string, texto: string) {
   return `https://wa.me/55${numero}?text=${encodeURIComponent(texto)}`;
 }

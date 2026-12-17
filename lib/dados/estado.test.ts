@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fiadoDo } from "./consultas";
+import { clienteInativo, fichaDo, fiadoDo, situacaoDo } from "./consultas";
 import { estadoInicial, redutor } from "./estado";
 import { HOJE } from "./seed";
-import type { Venda } from "./tipos";
+import { SEM_CATEGORIA, type Cliente, type Produto, type Venda } from "./tipos";
 
 const venda: Venda = {
   id: "v-teste",
@@ -61,5 +61,79 @@ describe("loja do protótipo", () => {
     expect(f.ultimoZerado).toBe("2026-09-04");
     expect(f.status).toBe("atrasado");
     expect(f.diasSemZerar).toBe(104);
+  });
+
+  it("R37/R38: cliente novo só com o nome entra na lista", () => {
+    const novo: Cliente = {
+      id: "c-novo", nome: "Marcenaria Nova", contato: "", whatsapp: "", bairro: "", cidade: "Itapema",
+      lat: -27.09, lng: -48.61, ativo: true, desde: HOJE,
+    };
+    const e = redutor(estadoInicial(), { tipo: "novo_cliente", cliente: novo });
+    expect(e.clientes.at(-1)?.nome).toBe("Marcenaria Nova");
+    // id repetido não duplica
+    expect(redutor(e, { tipo: "novo_cliente", cliente: novo }).clientes).toHaveLength(e.clientes.length);
+  });
+
+  it("R40: inativar tira da rota de hoje; reativar recomeça a contagem", () => {
+    let e = redutor(estadoInicial(), { tipo: "inativar_cliente", clienteId: "c-viva", data: HOJE });
+    expect(e.dia.visitas.some((v) => v.clienteId === "c-viva")).toBe(false);
+    expect(clienteInativo(e, "c-viva", HOJE)).toBe(true);
+    e = redutor(e, { tipo: "reativar_cliente", clienteId: "c-viva", data: HOJE });
+    expect(clienteInativo(e, "c-viva", HOJE)).toBe(false);
+    // Rio Camboriú: 5 meses sem comprar e sem fiado → inativo sozinho
+    expect(situacaoDo(e, "c-rio", HOJE).inativo).toBe(true);
+  });
+
+  it("R41: chamar de volta fica na ficha", () => {
+    const e = redutor(estadoInicial(), { tipo: "chamar_de_volta", clienteId: "c-leal", data: HOJE });
+    expect(fichaDo(e, "c-leal", HOJE).historico.some((h) => h.tipo === "chamada")).toBe(true);
+  });
+
+  it("R42: ficha com maior saldo e conta zerada", () => {
+    const f = fichaDo(estadoInicial(), "c-pinho", HOJE);
+    expect(f.historico.find((h) => h.tipo === "zerou")?.data).toBe("2026-09-04");
+    expect(f.maiorSaldo).toBeGreaterThan(0);
+    expect(f.pedidosNoAno).toBeGreaterThan(2);
+  });
+
+  it("R44: produto novo com código repetido não entra; estoque inicial vira entrada", () => {
+    const p: Produto = { id: "pr-novo", sku: "99", nome: "Cola PU", categoria: "Colas", custo: 30, margem: 0.2, minimo: 4, estoque: 6 };
+    const e = redutor(estadoInicial(), { tipo: "novo_produto", produto: p, data: HOJE });
+    expect(e.produtos.at(-1)?.sku).toBe("99");
+    expect(e.movimentos.at(-1)).toMatchObject({ produtoId: "pr-novo", tipo: "entrada", qtd: 6 });
+    const repetido = redutor(e, { tipo: "novo_produto", produto: { ...p, id: "pr-outro" }, data: HOJE });
+    expect(repetido.produtos).toHaveLength(e.produtos.length);
+  });
+
+  it("R45: excluir categoria deixa os produtos sem categoria", () => {
+    const e = redutor(estadoInicial(), { tipo: "excluir_categoria", nome: "Abrasivos" });
+    expect(e.categorias).not.toContain("Abrasivos");
+    expect(e.produtos.find((p) => p.id === "pr-60")?.categoria).toBe(SEM_CATEGORIA);
+  });
+
+  it("R47: entrada soma o estoque e o custo novo vale para tudo", () => {
+    const e = redutor(estadoInicial(), {
+      tipo: "dar_entrada",
+      data: HOJE,
+      itens: [{ produtoId: "pr-57", qtd: 10, custo: 64 }],
+    });
+    const p = e.produtos.find((x) => x.id === "pr-57");
+    expect(p?.estoque).toBe(24);
+    expect(p?.custo).toBe(64);
+    expect(e.movimentos.at(-1)).toMatchObject({ tipo: "entrada", custoAntes: 62, custo: 64 });
+  });
+
+  it("R48: ajuste acerta a contagem sem virar venda", () => {
+    const e0 = estadoInicial();
+    const e = redutor(e0, { tipo: "ajustar_estoque", produtoId: "pr-21", contado: 57, motivo: "perda", data: HOJE });
+    expect(e.produtos.find((x) => x.id === "pr-21")?.estoque).toBe(57);
+    expect(e.movimentos.at(-1)).toMatchObject({ tipo: "ajuste", qtd: -3, antes: 60, motivo: "perda" });
+    expect(e.vendas).toHaveLength(e0.vendas.length);
+  });
+
+  it("R08: cadastro sem sinal também vai para a fila", () => {
+    let e = redutor(estadoInicial(), { tipo: "sinal", online: false });
+    e = redutor(e, { tipo: "nova_categoria", nome: "Vernizes" });
+    expect(e.pendentes).toBe(1);
   });
 });

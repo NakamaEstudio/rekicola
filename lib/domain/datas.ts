@@ -111,3 +111,15 @@ const MESES_LONGOS = [
   "novembro",
   "dezembro",
 ];
+
+/** "dezembro de 2026" (cabeçalho do histórico). */
+export function mesAno(data: DataISO) {
+  const { ano, mes } = partes(data);
+  return `${MESES_LONGOS.at(mes - 1)} de ${ano}`;
+}
+
+/** "hoje", "ontem", "há 12 dias". */
+export function haQuanto(data: DataISO, hoje: DataISO) {
+  const d = diasEntre(data, hoje);
+  return d <= 0 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`;
+}

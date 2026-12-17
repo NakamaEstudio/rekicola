@@ -82,7 +82,7 @@ export function BotaoRedondo({
   );
   if (href) {
     return (
-      <a href={href} target="_blank" rel="noreferrer" aria-label={rotulo} title={rotulo} className={classes}>
+      <a href={href} target="_blank" rel="noreferrer" aria-label={rotulo} title={rotulo} onClick={onClick} className={classes}>
         {children}
       </a>
     );

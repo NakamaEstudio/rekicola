@@ -12,6 +12,7 @@ import {
   Search,
   StickyNote,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import { useState, ViewTransition } from "react";
@@ -36,6 +37,7 @@ import {
   type FormaPagamento,
 } from "@/lib/domain/preco";
 import { lerValor, moeda, NOME_FORMA, pct } from "@/lib/formato";
+import { FolhaCliente } from "../clientes/form-cliente";
 import { documentoPadrao, SeletorDocumento } from "../fiado/receber";
 import { PassoEntrega } from "../venda/entrega";
 import { Busca, CabecalhoPagina } from "../ds";
@@ -80,6 +82,7 @@ function EscolherCliente() {
   const { estado } = useLoja();
   const { ir } = useIr();
   const [busca, setBusca] = useState("");
+  const [novo, setNovo] = useState(false);
   const reduzir = useReducedMotion();
   const naRota = [...estado.dia.visitas]
     .sort(
@@ -107,8 +110,19 @@ function EscolherCliente() {
         titulo="Quem está comprando?"
         linha="Nova venda · escolha o cliente"
         acoes={
-          <Busca valor={busca} aoMudar={setBusca} rotulo="Buscar cliente" dica="Nome ou cidade" className="w-full xl:w-80" />
+          <>
+            <Busca valor={busca} aoMudar={setBusca} rotulo="Buscar cliente" dica="Nome ou cidade" className="min-w-0 flex-1 xl:w-80 xl:flex-none" />
+            {/* R38: cliente novo na visita, já saindo para a venda */}
+            <Botao variante="contorno" className="shrink-0" onClick={() => setNovo(true)}>
+              <UserPlus size={16} /> Cliente novo
+            </Botao>
+          </>
         }
+      />
+      <FolhaCliente
+        aberta={novo}
+        aoFechar={() => setNovo(false)}
+        aoSalvar={(id, vender) => vender && ir(`/venda?cliente=${id}`)}
       />
       <ul className="tudo grid grid-cols-subgrid gap-y-2">
         {lista.map((c, i) => (
@@ -323,7 +337,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
           <h1 className="truncate font-titulo text-3xl font-bold text-naval">{c.nome}</h1>
         </ViewTransition>
         <p className="truncate text-sm text-suave">
-          {etapa === "itens" ? "Nova venda" : "Entrega"} · {c.cidade}
+          {etapa === "itens" ? "Nova venda" : "Entrega"}{c.cidade ? ` · ${c.cidade}` : ""}
         </p>
       </div>
       {fiado.saldo > 0 && (
