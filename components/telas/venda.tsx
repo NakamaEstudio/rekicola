@@ -43,11 +43,13 @@ import { documentoPadrao, SeletorDocumento } from "../fiado/receber";
 import { PassoEntrega } from "../venda/entrega";
 import { Busca, CabecalhoPagina } from "../ds";
 import { LucroAoVivo } from "../venda/lucro-ao-vivo";
+import { ResumoTotal } from "../venda/resumo-total";
 import { PassoRecibo } from "../venda/recibo";
 import { TecladoCaderno, type Pedido } from "../venda/teclado";
 import {
   Botao,
   Chip,
+  ComDica,
   cx,
   entrada,
   Folha,
@@ -110,7 +112,7 @@ function EscolherCliente() {
         className="tudo"
         voltar={{ href: "/rota", rotulo: "Voltar" }}
         titulo="Quem está comprando?"
-        linha="Nova venda · escolha o cliente"
+        linha="Nova venda"
         acoes={
           <>
             <Busca valor={busca} aoMudar={setBusca} rotulo="Buscar cliente" dica="Nome ou cidade" className="min-w-0 flex-1 xl:w-80 xl:flex-none" />
@@ -449,6 +451,15 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
         )}
       </div>
 
+      {itens.length > 0 && (
+        <ResumoTotal
+          r={r}
+          forma={forma}
+          taxaOn={taxaOn}
+          impostoOn={impostoOn}
+        />
+      )}
+
       <div>
         <Rotulo className="mb-2">Documento</Rotulo>
         <SeletorDocumento
@@ -460,8 +471,8 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
           <input
             value={obsContadora}
             onChange={(e) => setObsContadora(e.target.value)}
-            placeholder="Recado para a contadora"
-            aria-label="Observação para a contadora"
+            placeholder="Obs. para a contadora"
+            aria-label="Observação para a contadora (nota fiscal)"
             className="mt-4 h-12 w-full rounded-2xl bg-white px-4 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
           />
         )}
@@ -472,7 +483,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
             onChange={(e) => setOcultar(e.target.checked)}
             className="size-6 accent-turquesa"
           />
-          Pedido sem valores unitários
+          Pedido só com o total
         </label>
       </div>
     </div>
@@ -662,9 +673,17 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
 
           <section>
             <div className="rounded-3xl p-4 outline-2 -outline-offset-2 outline-linha outline-dashed">
-              <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-tinta">
-                <StickyNote size={16} /> Faltou no carro
-              </p>
+              <ComDica
+                rotulo="Para que serve"
+                dica="Fica anotado para a próxima visita a este cliente."
+                className="mb-2"
+              >
+                {(botao) => (
+                  <p className="flex items-center gap-2 text-sm font-semibold text-tinta">
+                    <StickyNote size={16} /> Faltou no carro {botao}
+                  </p>
+                )}
+              </ComDica>
               {faltou.length > 0 && (
                 <ul className="mb-2 flex flex-wrap gap-2">
                   {faltou.map((f, i) => (
@@ -698,7 +717,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
                 <input
                   value={textoFaltou}
                   onChange={(e) => setTextoFaltou(e.target.value)}
-                  placeholder="Anotar para a próxima visita"
+                  placeholder="Anotar item"
                   aria-label="O que faltou no carro"
                   className="h-10 w-full rounded-full bg-white px-4 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
                 />
@@ -790,7 +809,7 @@ function BuscaProduto({
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Cola, fita, silicone…"
+          placeholder="Nome ou código"
           aria-label="Buscar produto"
           className="w-full bg-transparent outline-none"
         />

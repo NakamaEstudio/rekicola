@@ -16,7 +16,7 @@ export function Campo({
   dica,
   className,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { rotulo: string; erro?: string; dica?: ReactNode }) {
+}: InputHTMLAttributes<HTMLInputElement> & { rotulo: ReactNode; erro?: string; dica?: ReactNode }) {
   const id = useId();
   return (
     <label htmlFor={id} className={cx("block min-w-0", className)}>

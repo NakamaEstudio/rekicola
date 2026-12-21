@@ -106,7 +106,7 @@ export function TecladoCaderno({
               </p>
               {faltou > 0 && (
                 <p className="mt-2 text-sm font-medium text-tinta">
-                  Faltam {faltou}: anoto para a próxima visita
+                  Faltam {faltou} · anotado
                 </p>
               )}
             </motion.div>
@@ -126,7 +126,7 @@ export function TecladoCaderno({
               animate={{ opacity: 1 }}
               className="text-sm text-suave"
             >
-              Quantidade × código, como no caderno
+              Quantidade × código
             </motion.p>
           )}
         </AnimatePresence>

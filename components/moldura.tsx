@@ -10,9 +10,14 @@ import {
   useReducedMotion,
 } from "motion/react";
 import {
+  BarChart3,
   Calculator,
+  ChevronRight,
   ChevronsUpDown,
   FileText,
+  ListChecks,
+  Settings,
+  TriangleAlert,
   LayoutDashboard,
   LogOut,
   Package,
@@ -34,12 +39,12 @@ import {
   type ReactNode,
 } from "react";
 import { useLoja } from "@/lib/dados/loja";
-import { perfis } from "@/lib/dados/seed";
 import type { Papel } from "@/lib/dados/tipos";
 import { Abertura } from "./abertura";
 import { Logo } from "./marca";
 import { Ir, useIr } from "./nav";
 import { resumoFiado } from "@/lib/dados/consultas";
+import { filaNF } from "@/lib/dados/fiscal";
 import { statusEstoque } from "@/lib/domain/estoque";
 import { Contador } from "./ds";
 import { cx, Folha } from "./ui";
@@ -84,7 +89,7 @@ const ALTURA_FAIXA = 40;
 
 export function usePerfil() {
   const { estado } = useLoja();
-  return perfis.find((p) => p.id === estado.perfilId) ?? perfis[0];
+  return estado.perfis.find((p) => p.id === estado.perfilId) ?? estado.perfis[0];
 }
 
 export function Moldura({ children }: { children: ReactNode }) {
@@ -157,9 +162,12 @@ function CabecalhoCelular() {
       <Folha
         aberta={ajustes}
         aoFechar={() => setAjustes(false)}
-        titulo="Protótipo"
+        titulo="Menu"
       >
-        <Ajustes aoEscolher={() => setAjustes(false)} />
+        <div className="flex flex-col gap-6">
+          <MenuMais papel={perfil.papel} aoEscolher={() => setAjustes(false)} />
+          <Ajustes aoEscolher={() => setAjustes(false)} />
+        </div>
       </Folha>
     </header>
   );
@@ -264,6 +272,21 @@ function Aba({ item, ativa }: { item: Item; ativa: boolean }) {
 
 /** C4: fica no menu lateral; no celular entra pela tela de Clientes (a barra não tem lugar). */
 const RADAR: Item = { href: "/radar", rotulo: "Radar de ideias", icone: Radar };
+const RELATORIOS: Item = { href: "/relatorios", rotulo: "Relatórios", icone: BarChart3 };
+const AJUSTES: Item = { href: "/ajustes", rotulo: "Ajustes", icone: Settings };
+const COMECAR: Item = { href: "/comecar", rotulo: "Primeiros cadastros", icone: ListChecks };
+const ATRASO: Item = { href: "/painel/atraso", rotulo: "Em atraso", icone: TriangleAlert };
+const NF: Item = { href: "/nf", rotulo: "Conferir NF", icone: FileText };
+
+/**
+ * Telas que não cabem na barra de baixo (no máximo 4 abas + Vender em 360 px):
+ * no celular ficam no menu do avatar, no topo.
+ */
+const MAIS: Record<Papel, Item[]> = {
+  dono: [NF, RELATORIOS, RADAR, AJUSTES, COMECAR],
+  admin: [ATRASO, NF, RELATORIOS, RADAR, AJUSTES],
+  contadora: [RELATORIOS, AJUSTES],
+};
 
 /** Grupos do menu lateral (desktop), como na referência: rótulo + itens. */
 const GRUPOS: Record<Papel, { titulo: string; itens: Item[] }[]> = {
@@ -273,12 +296,17 @@ const GRUPOS: Record<Papel, { titulo: string; itens: Item[] }[]> = {
       itens: [MENU.dono[0], { href: "/venda", rotulo: "Vender", icone: Plus }],
     },
     { titulo: "Cadastros", itens: [...MENU.dono.slice(1), RADAR] },
+    { titulo: "Mais", itens: [NF, RELATORIOS, AJUSTES] },
   ],
   admin: [
-    { titulo: "Mês", itens: [MENU.admin[0], MENU.admin[3]] },
+    { titulo: "Mês", itens: [MENU.admin[0], MENU.admin[3], NF, RELATORIOS] },
     { titulo: "Cadastros", itens: [MENU.admin[1], MENU.admin[2], RADAR] },
+    { titulo: "Mais", itens: [AJUSTES] },
   ],
-  contadora: [{ titulo: "Conferência", itens: MENU.contadora }],
+  contadora: [
+    { titulo: "Conferência", itens: [...MENU.contadora, RELATORIOS] },
+    { titulo: "Mais", itens: [AJUSTES] },
+  ],
 };
 
 /** Pendências que aparecem como contador no menu. */
@@ -296,7 +324,9 @@ function usePendencias(): Record<
   const repor = estado.produtos.filter(
     (p) => statusEstoque(p.estoque, p.minimo) === "repor",
   ).length;
+  const nf = filaNF(estado).filter((x) => x.status === "a_emitir").length;
   return {
+    "/nf": { n: nf, tom: "neutro" },
     "/rota": { n: estado.dia.fechado ? 0 : faltam, tom: "neutro" },
     "/fiado": { n: atrasados, tom: "alerta" },
     "/estoque": { n: repor, tom: "alerta" },
@@ -316,9 +346,8 @@ function MenuLateral({ caminho, papel }: { caminho: string; papel: Papel }) {
         style={{ viewTransitionName: "menu-lateral" }}
         className="nao-imprime sticky top-(--faixa) hidden h-[calc(100dvh-var(--faixa))] w-64 shrink-0 flex-col gap-8 overflow-y-auto bg-white p-6 shadow-[inset_-1px_0_0_#E5E8EC] transition-[top,height] duration-300 md:flex"
       >
-        <div className="flex flex-col gap-2 px-4 pt-2">
+        <div className="px-4 pt-2">
           <Logo altura={24} />
-          <p className="text-xs text-suave">App de rota</p>
         </div>
         <nav aria-label="Menu principal" className="flex flex-col gap-6">
           <LayoutGroup id="lateral">
@@ -406,15 +435,55 @@ function MenuLateral({ caminho, papel }: { caminho: string; papel: Papel }) {
   );
 }
 
+/** Celular: as telas que não estão na barra de baixo. */
+function MenuMais({ papel, aoEscolher }: { papel: Papel; aoEscolher: () => void }) {
+  const caminho = usePathname();
+  const pendencias = usePendencias();
+  const reduzir = useReducedMotion();
+  return (
+    <nav aria-label="Mais telas" className="flex flex-col gap-2">
+      {MAIS[papel].map((i, n) => {
+        const Icone = i.icone;
+        const a = ativo(caminho, i.href);
+        const p = pendencias[i.href];
+        return (
+          <motion.div
+            key={i.href}
+            initial={reduzir ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.04 * n, duration: 0.2 }}
+          >
+            <Ir
+              href={i.href}
+              sentido={a ? "aba" : "avanca"}
+              onClick={aoEscolher}
+              aria-current={a ? "page" : undefined}
+              className={cx(
+                "group pressiona flex h-14 items-center gap-4 rounded-2xl px-4 text-base font-medium ring-1 ring-inset",
+                a ? "bg-naval-50 text-naval ring-naval/16" : "bg-white text-tinta ring-linha hover:bg-fundo",
+              )}
+            >
+              <Icone size={24} className={a ? "text-naval" : "text-suave"} />
+              <span className="min-w-0 flex-1 truncate">{i.rotulo}</span>
+              {p && <Contador n={p.n} tom={p.tom} />}
+              <ChevronRight size={16} className="text-suave transition-transform group-hover:translate-x-0.5" />
+            </Ir>
+          </motion.div>
+        );
+      })}
+    </nav>
+  );
+}
+
 /** Perfil, sinal, dados de exemplo e sair (só no protótipo). */
 function Ajustes({ aoEscolher }: { aoEscolher?: () => void }) {
-  const { estado, agir } = useLoja();
+  const { estado, agir, restaurar } = useLoja();
   return (
     <div className="flex flex-col gap-4">
       <div>
         <p className="mb-2 text-xs font-semibold text-suave">Ver como</p>
         <div className="flex flex-col gap-2">
-          {perfis.map((p) => (
+          {estado.perfis.map((p) => (
             <Ir
               key={p.id}
               href={MENU[p.papel][0].href}
@@ -460,7 +529,7 @@ function Ajustes({ aoEscolher }: { aoEscolher?: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => agir({ tipo: "restaurar" })}
+          onClick={() => restaurar()}
           className="pressiona grid size-10 place-items-center rounded-full bg-white ring-1 ring-linha ring-inset text-suave hover:-rotate-90"
           title="Voltar aos dados de exemplo"
           aria-label="Voltar aos dados de exemplo"
@@ -578,17 +647,14 @@ function FaixaSinal({ mostrar, online, sincronizou, pendentes }: Faixa) {
             >
               {online ? (
                 <>
-                  <Wifi size={16} /> Sincronizado · {sincronizou}{" "}
-                  {sincronizou === 1
-                    ? "registro enviado"
-                    : "registros enviados"}
+                  <Wifi size={16} /> Com sinal · {sincronizou}{" "}
+                  {sincronizou === 1 ? "enviado" : "enviados"}
                 </>
               ) : (
                 <>
-                  <WifiOff size={16} /> Sem sinal ·{" "}
-                  {pendentes === 0
-                    ? "nada pendente"
-                    : `${pendentes} ${pendentes === 1 ? "registro guardado" : "registros guardados"} no aparelho`}
+                  <WifiOff size={16} /> Sem sinal
+                  {pendentes > 0 &&
+                    ` · ${pendentes} ${pendentes === 1 ? "salvo" : "salvos"} no celular`}
                 </>
               )}
             </motion.span>

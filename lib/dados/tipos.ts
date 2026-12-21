@@ -70,6 +70,8 @@ export type Rota = {
   cidades: string[];
   repeticao: string;
   cor: string;
+  /** 0 = domingo. Sugere a rota do dia; vazio em rota quinzenal ou mensal. */
+  diaSemana?: number;
 };
 
 export type Visita = {
@@ -130,6 +132,20 @@ export type Venda = {
   entrega?: Entrega;
 };
 
+/**
+ * R35: um item de pedido em aberto que entra na NF de um recebimento.
+ * O item da venda não tem id próprio: a chave é venda + posição.
+ * O valor já vem com o desconto da venda repartido (bate com o pago).
+ */
+export type ItemNF = {
+  vendaId: string;
+  indice: number;
+  sku?: string;
+  nome: string;
+  qtd: number;
+  valor: number;
+};
+
 export type PagamentoFiado = {
   id: string;
   clienteId: string;
@@ -137,7 +153,60 @@ export type PagamentoFiado = {
   valor: number;
   forma: FormaPagamento;
   documento?: DocumentoFiscal;
+  /** R36: a nota deste valor já foi emitida (vai direto para "Emitidas"). */
   nfJaEmitida?: boolean;
+  /** R35: produtos dos pedidos em aberto que entram nesta NF. */
+  itensNF?: ItemNF[];
+  /** R24: recado para a contadora. */
+  obsContadora?: string;
+};
+
+/** G2 (R51): o que a contadora fez com uma venda ou recebimento da fila. */
+export type EmissaoNF = {
+  id: string;
+  origem: "venda" | "pagamento";
+  origemId: string;
+  status: "emitida" | "dispensada";
+  /** Número da NF, opcional. */
+  numero?: string;
+  /** G2: a contadora pode emitir cupom onde o pedido era NF (e o contrário). */
+  documento?: "nf" | "cupom";
+  data: DataISO;
+};
+
+/** R10, R49: dia de rota já fechado, com os custos, para o lucro do mês. */
+export type DiaFechado = {
+  id: string;
+  rotaId: string;
+  data: DataISO;
+  custos: CustosDia;
+  /** Desgaste do carro no dia (R10); guardado para não mudar o passado. */
+  desgaste: number;
+};
+
+/** I3: pessoa convidada para usar o app. */
+export type Convite = {
+  id: string;
+  nome: string;
+  /** Com o Supabase é obrigatório: liga o convite à conta. A tela passa a pedir na fase 6. */
+  email?: string;
+  whatsapp: string;
+  papel: Papel;
+  data: DataISO;
+};
+
+/** I2: os três passos antes de largar o caderno. */
+export type PassoInicio = "clientes" | "produtos" | "estoque";
+
+/** I3 Ajustes. */
+export type Configuracao = {
+  empresa: { nome: string; cnpj: string; whatsapp: string };
+  contador: { nome: string; whatsapp: string };
+  convites: Convite[];
+  /** I2: passos marcados como prontos. */
+  inicio: Record<PassoInicio, boolean>;
+  /** I2: arquivo mandado para a Nákama importar (nome e data). */
+  importacao?: { arquivo: string; data: DataISO };
 };
 
 export type Fornecedor = { id: string; nome: string; cnpj?: string; whatsapp?: string };

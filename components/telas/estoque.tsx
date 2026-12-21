@@ -10,7 +10,7 @@ import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
 import { moeda } from "@/lib/formato";
 import { FotoProduto } from "../imagens";
-import { Busca, CabecalhoPagina, Indicador, Linha, Painel, FaixaRolavel } from "../ds";
+import { Busca, CabecalhoPagina, Indicador, Linha, PainelLista, FaixaRolavel } from "../ds";
 import { DarEntrada } from "../estoque/dar-entrada";
 import { FichaProduto } from "../estoque/ficha-produto";
 import { FormProduto } from "../estoque/novo-produto";
@@ -40,8 +40,13 @@ export function TelaEstoque() {
   const params = useSearchParams();
   const router = useRouter();
   // O Radar abre aqui com ?novo=<o que o cliente pediu> (D3 já preenchido)
-  const pedido = params.get("novo");
-  const [aberta, setAbertaBruto] = useState<Aberta>(() => (pedido !== null ? { tipo: "novo", nome: pedido } : null));
+  // ?novo=1 abre o cadastro vazio; ?entrada=1 abre o Dar entrada (Painel do mês)
+  const bruto = params.get("novo");
+  const pedido = bruto === "1" ? "" : bruto;
+  const entradaDireta = params.get("entrada") === "1";
+  const [aberta, setAbertaBruto] = useState<Aberta>(() =>
+    pedido !== null ? { tipo: "novo", nome: pedido } : entradaDireta ? { tipo: "entrada" } : null,
+  );
   // Guarda o último conteúdo de cada folha para ele não sumir na animação de saída
   const [form, setForm] = useState<{ id?: string; nome?: string }>(() => ({ nome: pedido ?? undefined }));
   const [fichaId, setFichaId] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export function TelaEstoque() {
   const celular = useCelular();
   const fechar = () => {
     setAberta(null);
-    if (pedido !== null) router.replace("/estoque");
+    if (pedido !== null || entradaDireta) router.replace("/estoque");
   };
   const fornecedor = (id?: string) => estado.fornecedores.find((f) => f.id === id)?.nome;
   const linhas = estado.produtos.map((p) => ({
@@ -120,17 +125,15 @@ export function TelaEstoque() {
         <motion.div {...entrada(1, reduzir)} className="tudo grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-6">
           <Indicador alerta={conta("repor") > 0} rotulo="Repor" valor={conta("repor")} linha="abaixo do mínimo" />
           <Indicador rotulo="No limite" valor={conta("no_limite")} linha="perto do mínimo" />
-          <Indicador rotulo="OK" valor={conta("ok")} linha="com folga" />
-          <Indicador rotulo="Produtos" valor={linhas.length} linha="no carro" />
+          <Indicador rotulo="OK" valor={conta("ok")} />
+          <Indicador rotulo="Produtos" valor={linhas.length} />
         </motion.div>
       )}
 
       <motion.div {...entrada(2, reduzir)} className="tudo">
-        <Painel
-          soltoNoCelular
-          titulo={filtro === "todos" ? "Todos os produtos" : NOME[filtro]}
-          detalhe="Ordenado do mais perto do mínimo"
-          acao={
+        <PainelLista
+          titulo={filtro === "todos" ? "Produtos" : NOME[filtro]}
+          filtros={
             <FaixaRolavel>
               <Chip ativo={filtro === "todos"} onClick={() => setFiltro("todos")}>
                 Todos <span className="opacity-60">{linhas.length}</span>
@@ -174,8 +177,8 @@ export function TelaEstoque() {
               ))}
             </AnimatePresence>
           </ul>
-          {lista.length === 0 && <p className="py-8 text-center text-suave">Nenhum produto.</p>}
-        </Painel>
+          {lista.length === 0 && <p className="py-8 text-center text-suave">Nenhum produto</p>}
+        </PainelLista>
       </motion.div>
 
       <Folha aberta={aberta?.tipo === "entrada"} aoFechar={fechar} titulo="Dar entrada">
@@ -191,7 +194,7 @@ export function TelaEstoque() {
           produtoId={form.id}
           nomeInicial={form.nome}
           aoSalvar={(id) => {
-            if (pedido !== null) router.replace("/estoque");
+            if (pedido !== null || entradaDireta) router.replace("/estoque");
             setAberta({ tipo: "produto", id });
           }}
         />

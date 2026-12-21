@@ -1,6 +1,6 @@
 "use client";
 // Entrar: e-mail e senha. No protótipo qualquer senha com 4 ou mais
-// caracteres entra (e-mails dos perfis em lib/dados/seed.ts).
+// caracteres entra (e-mails em estado.perfis).
 // Visual: foto da oficina com tratamento nas cores da marca, logo branca com
 // a tagline e o grafismo de chevrons; o formulário fica limpo ao lado.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -8,7 +8,6 @@ import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLoja } from "@/lib/dados/loja";
-import { diaDeHoje, perfis, rotas } from "@/lib/dados/seed";
 import type { Perfil } from "@/lib/dados/tipos";
 import { Logo, Simbolo } from "../marca";
 import { MENU } from "../moldura";
@@ -25,13 +24,14 @@ function saudacao() {
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
-function acharPerfil(email: string) {
+function acharPerfil(perfis: Perfil[], email: string) {
   const e = email.trim().toLowerCase();
   return perfis.find((p) => p.email === e);
 }
 
 export function TelaEntrar() {
-  const { agir } = useLoja();
+  const { estado, agir } = useLoja();
+  const { dia, rotas, perfis } = estado;
   const { trocar } = useIr();
   const reduzir = useReducedMotion();
   const [etapa, setEtapa] = useState<Etapa>("credenciais");
@@ -40,7 +40,7 @@ export function TelaEntrar() {
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [dica, setDica] = useState(false);
-  const perfil: Perfil = acharPerfil(email) ?? perfis[0];
+  const perfil: Perfil = acharPerfil(perfis, email) ?? perfis[0];
 
   useEffect(() => {
     if (etapa !== "pronto") return;
@@ -56,8 +56,8 @@ export function TelaEntrar() {
 
   function entrar(e?: FormEvent) {
     e?.preventDefault();
-    if (!acharPerfil(email)) return setErro("Não achamos esse e-mail. Confira e tente de novo.");
-    if (senha.length < 4) return setErro("A senha precisa ter pelo menos 4 caracteres.");
+    if (!acharPerfil(perfis, email)) return setErro("E-mail não encontrado");
+    if (senha.length < 4) return setErro("Senha curta: mínimo 4 caracteres");
     setErro(null);
     setEtapa("pronto");
   }
@@ -81,9 +81,9 @@ export function TelaEntrar() {
             <AnimatePresence mode="wait" initial={false}>
               {etapa === "credenciais" && (
                 <Passo key="credenciais">
-                  <Titulo titulo="Entrar" sub="Use o e-mail e a senha da sua conta Rekicola." />
+                  <Titulo titulo="Entrar" />
                   <form onSubmit={entrar} noValidate className="flex w-full flex-col gap-4">
-                    <Campo icone={<Mail size={24} />} invalido={!!erro && !acharPerfil(email)}>
+                    <Campo icone={<Mail size={24} />} invalido={!!erro && !acharPerfil(perfis, email)}>
                       <input
                         type="email"
                         inputMode="email"
@@ -98,7 +98,7 @@ export function TelaEntrar() {
                         className="w-full bg-transparent text-base text-tinta outline-none placeholder:text-suave/60"
                       />
                     </Campo>
-                    <Campo icone={<Lock size={24} />} invalido={!!erro && !!acharPerfil(email)}>
+                    <Campo icone={<Lock size={24} />} invalido={!!erro && !!acharPerfil(perfis, email)}>
                       <input
                         type={verSenha ? "text" : "password"}
                         autoComplete="current-password"
@@ -145,7 +145,7 @@ export function TelaEntrar() {
                     <BotaoEscuro disabled={!pronto}>Entrar</BotaoEscuro>
                     {dica && (
                       <p className="rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-2 text-sm text-suave">
-                        No protótipo qualquer senha com 4 ou mais caracteres entra.
+                        Protótipo: qualquer senha de 4 caracteres ou mais entra
                       </p>
                     )}
                   </form>
@@ -158,13 +158,13 @@ export function TelaEntrar() {
                     titulo={perfil.papel === "dono" ? `${saudacao()}, ${perfil.nome}` : `${saudacao()}!`}
                     sub={
                       perfil.papel === "dono"
-                        ? `Hoje é ${rotas.find((r) => r.id === diaDeHoje.rotaId)?.nome ?? "dia de rota"} · ${diaDeHoje.visitas.length} paradas`
+                        ? `${rotas.find((r) => r.id === dia.rotaId)?.nome ?? "Rota"} · ${dia.visitas.length} paradas`
                         : perfil.papel === "admin"
-                          ? "Abrindo o painel do mês"
-                          : "Abrindo as notas para conferir"
+                          ? "Abrindo o painel"
+                          : "Abrindo as notas"
                     }
                   />
-                  <CarregandoRota total={diaDeHoje.visitas.length} />
+                  <CarregandoRota total={dia.visitas.length} />
                 </Passo>
               )}
             </AnimatePresence>
@@ -276,9 +276,6 @@ function Vitrine() {
           <h2 className="font-titulo text-3xl font-bold text-balance text-white lg:text-5xl">
             Cada marcenaria da rota, na palma da mão.
           </h2>
-          <p className="hidden max-w-[400px] text-base text-white/72 lg:block">
-            Vendas, entregas e fiado do dia num lugar só.
-          </p>
         </motion.div>
       </div>
     </section>
@@ -304,11 +301,11 @@ function Passo({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Titulo({ titulo, sub }: { titulo: string; sub: string }) {
+function Titulo({ titulo, sub }: { titulo: string; sub?: string }) {
   return (
     <div className="flex w-full flex-col gap-2">
       <h1 className="font-titulo text-4xl font-bold text-naval">{titulo}</h1>
-      <p className="text-base text-suave">{sub}</p>
+      {sub && <p className="text-base text-suave">{sub}</p>}
     </div>
   );
 }

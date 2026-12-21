@@ -7,7 +7,7 @@
 import { ArrowLeft, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ir } from "./nav";
-import { cx } from "./ui";
+import { ComDica, cx } from "./ui";
 
 /** Título da tela, linha de contexto e ações à direita (no desktop). */
 export function CabecalhoPagina({
@@ -65,29 +65,43 @@ export function Indicador({
   valor,
   linha,
   alerta = false,
+  dica,
   className,
 }: {
   rotulo: string;
   valor: ReactNode;
   linha?: ReactNode;
   alerta?: boolean;
+  /** Como o número é calculado: abre no toque do "i" ao lado do rótulo. */
+  dica?: ReactNode;
   className?: string;
 }) {
-  return (
-    <div className={cx("cartao flex min-w-0 flex-col gap-2 p-4 lg:gap-4 lg:p-6", className)}>
-      <p className="flex h-6 items-center gap-2 truncate text-sm font-medium text-suave">
-        {alerta && <span aria-hidden className="size-2 shrink-0 rounded-full bg-atrasado" />}
-        {rotulo}
-      </p>
-      <div className="min-w-0">
-        <div className={cx("num truncate text-3xl lg:text-4xl", alerta ? "text-atrasado" : "text-naval")}>{valor}</div>
+  const corpo = (botao?: ReactNode) => (
+    <>
+      <div className="flex h-6 min-w-0 items-center gap-1">
+        <p className="flex min-w-0 items-center gap-2 truncate text-sm font-medium text-suave">
+          {alerta && <span aria-hidden className="size-2 shrink-0 rounded-full bg-atrasado" />}
+          <span className="truncate">{rotulo}</span>
+        </p>
+        {botao}
+      </div>
+      <div className="mt-2 min-w-0 lg:mt-4">
+        {/* Cartão estreito (2 por linha em 360 px): número um passo menor para não cortar "R$ 34.612" */}
+        <div className={cx("num truncate text-2xl @[10rem]:text-3xl lg:text-4xl", alerta ? "text-atrasado" : "text-naval")}>{valor}</div>
         {linha && <p className="truncate text-sm text-suave">{linha}</p>}
       </div>
-    </div>
+    </>
+  );
+  const caixa = cx("cartao @container flex min-w-0 flex-col p-4 lg:p-6", className);
+  if (!dica) return <div className={caixa}>{corpo()}</div>;
+  return (
+    <ComDica dica={dica} rotulo={`Como se calcula: ${rotulo}`} className={caixa}>
+      {corpo}
+    </ComDica>
   );
 }
 
-/** Caixa branca com título; o corpo herda o respiro. */
+/** Caixa branca com título, para resumo, gráfico ou dados. Lista de itens usa PainelLista. */
 export function Painel({
   titulo,
   detalhe,
@@ -95,36 +109,87 @@ export function Painel({
   children,
   className,
   as: Tag = "section",
-  soltoNoCelular = false,
+  dica,
 }: {
   titulo?: ReactNode;
   detalhe?: ReactNode;
+  /** Explicação curta que abre no toque do "i" ao lado do título. */
+  dica?: ReactNode;
   acao?: ReactNode;
   children: ReactNode;
   className?: string;
   as?: "section" | "div" | "aside";
-  /** No celular as linhas ficam direto no fundo, sem a caixa em volta. */
-  soltoNoCelular?: boolean;
 }) {
   return (
-    <Tag
-      className={cx(
-        "flex min-w-0 flex-col gap-4 lg:cartao lg:gap-6 lg:p-6",
-        !soltoNoCelular && "cartao p-4",
-        className,
-      )}
-    >
+    <Tag className={cx("cartao flex min-w-0 flex-col gap-4 p-4 lg:gap-6 lg:p-6", className)}>
       {(titulo || acao) && (
         <header className="flex min-h-12 flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div className="min-w-0">
-            {titulo && <h2 className="truncate font-titulo text-xl font-bold text-naval">{titulo}</h2>}
-            {detalhe && <p className="truncate text-sm text-suave">{detalhe}</p>}
-          </div>
+          {dica ? (
+            <ComDica dica={dica} rotulo={typeof titulo === "string" ? `Entenda: ${titulo}` : "Entenda"} className="min-w-0">
+              {(botao) => <TituloPainel titulo={titulo} detalhe={detalhe} botao={botao} />}
+            </ComDica>
+          ) : (
+            <TituloPainel titulo={titulo} detalhe={detalhe} />
+          )}
           {acao && <div className="flex min-w-0 items-center gap-2 xl:shrink-0">{acao}</div>}
         </header>
       )}
       {children}
     </Tag>
+  );
+}
+
+/**
+ * Padrão das listas: dentro da caixa só os itens. Os filtros (ou o título,
+ * quando não há filtros) ficam acima, fora dela. Com filtros, o chip ativo
+ * já diz qual é a lista, então o título fica só para leitor de tela.
+ */
+export function PainelLista({
+  titulo,
+  filtros,
+  acao,
+  children,
+  sempreCaixa = false,
+  tituloOculto = false,
+}: {
+  titulo: string;
+  filtros?: ReactNode;
+  acao?: ReactNode;
+  children: ReactNode;
+  /** Itens separados por linha precisam da caixa também no celular. */
+  sempreCaixa?: boolean;
+  /** O título da tela já diz qual é a lista. */
+  tituloOculto?: boolean;
+}) {
+  return (
+    <section className="flex min-w-0 flex-col gap-4">
+      {filtros || tituloOculto ? (
+        <>
+          <h2 className="sr-only">{titulo}</h2>
+          {filtros}
+        </>
+      ) : (
+        <header className="flex min-h-10 min-w-0 items-center justify-between gap-4">
+          <h2 className="min-w-0 truncate font-titulo text-xl font-bold text-naval">{titulo}</h2>
+          {acao && <div className="shrink-0">{acao}</div>}
+        </header>
+      )}
+      <div className={cx("flex min-w-0 flex-col gap-4 lg:cartao lg:p-6", sempreCaixa && "cartao p-4")}>{children}</div>
+    </section>
+  );
+}
+
+function TituloPainel({ titulo, detalhe, botao }: { titulo?: ReactNode; detalhe?: ReactNode; botao?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      {titulo && (
+        <div className="flex min-w-0 items-center gap-1">
+          <h2 className="truncate font-titulo text-xl font-bold text-naval">{titulo}</h2>
+          {botao}
+        </div>
+      )}
+      {detalhe && <p className="truncate text-sm text-suave">{detalhe}</p>}
+    </div>
   );
 }
 

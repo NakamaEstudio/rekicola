@@ -1,15 +1,12 @@
 import { Tela } from "@/components/nav";
-import { ProximaEtapa } from "@/components/telas/proxima-etapa";
+import { TelaNF } from "@/components/telas/nf";
 
 export const instant = false;
 
 export default function Page() {
   return (
     <Tela>
-    <ProximaEtapa
-      titulo="Conferir NF"
-      itens={["Notas e cupons a emitir", "Marcar como emitida", "Recado do Renato em cada venda"]}
-    />
+      <TelaNF />
     </Tela>
   );
 }

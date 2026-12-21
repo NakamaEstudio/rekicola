@@ -9,9 +9,9 @@ import { useLoja } from "@/lib/dados/loja";
 import type { EtiquetaObservacao, Observacao } from "@/lib/dados/tipos";
 import { moeda } from "@/lib/formato";
 import { CartaoNota, ETIQUETA } from "../clientes/notas";
-import { Busca, CabecalhoPagina, FaixaRolavel, Indicador, Painel } from "../ds";
+import { Busca, CabecalhoPagina, FaixaRolavel, Indicador, PainelLista } from "../ds";
 import { Ir } from "../nav";
-import { Chip, entrada, saida, useCelular } from "../ui";
+import { Chip, ComDica, entrada, saida, useCelular } from "../ui";
 
 type Filtro = "todas" | EtiquetaObservacao;
 
@@ -49,7 +49,6 @@ export function TelaRadar() {
       <motion.div {...entrada(0, reduzir)} className="tudo">
         <CabecalhoPagina
           titulo="Radar de ideias"
-          linha="Pedidos, preços da concorrência e o que faltou"
           acoes={<Busca valor={busca} aoMudar={setBusca} rotulo="Buscar no radar" dica="Produto, cliente ou cidade" className="w-full xl:w-80" />}
         />
       </motion.div>
@@ -57,15 +56,17 @@ export function TelaRadar() {
       {!celular && (
         <motion.div {...entrada(1, reduzir)} className="tudo grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-6">
           <Indicador rotulo="Ideias de produto" valor={ideias.length} linha={`de ${new Set(ideias.map((o) => o.clienteId)).size} clientes`} />
-          <Indicador rotulo="Preço ou concorrência" valor={precos.length} linha={precos.some((o) => o.pagaHoje) ? "com quanto pagam hoje" : "sem valores"} />
-          <Indicador alerta={faltou.length > 0} rotulo="Faltou no carro" valor={faltou.length} linha="para levar na próxima" />
-          <Indicador rotulo="Pedido por mais de um" valor={grupos.length} linha={grupos.length ? "candidato a produto" : "nada repetido ainda"} />
+          <Indicador rotulo="Preço ou concorrência" valor={precos.length} linha={`${precos.filter((o) => o.pagaHoje).length} com valor`} />
+          <Indicador alerta={faltou.length > 0} rotulo="Faltou no carro" valor={faltou.length} />
+          <Indicador rotulo="Mais de um pediu" valor={grupos.length} />
         </motion.div>
       )}
 
       {grupos.length > 0 && (
         <motion.section {...entrada(2, reduzir)} className="tudo flex flex-col gap-4">
-          <h2 className="font-titulo text-xl font-bold text-naval">Mais de um cliente pediu</h2>
+          <ComDica dica="Ideias de clientes diferentes com as mesmas palavras. Bom candidato a produto novo." rotulo="Como juntamos os pedidos">
+            {(botao) => <h2 className="flex items-center gap-1 font-titulo text-xl font-bold text-naval">Mais de um cliente pediu {botao}</h2>}
+          </ComDica>
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 lg:gap-6">
             {grupos.map((g, i) => {
               const valores = g.notas.map((n) => n.pagaHoje).filter((v): v is number => Boolean(v));
@@ -109,12 +110,9 @@ export function TelaRadar() {
       )}
 
       <motion.div {...entrada(3, reduzir)} className="tudo">
-        <Painel
-          soltoNoCelular
+        <PainelLista
           titulo={filtro === "todas" ? "Todas as notas" : ETIQUETA[filtro].nome}
-          detalhe={`${lista.length} ${lista.length === 1 ? "nota" : "notas"} · mais nova primeiro`}
-        >
-          {/* Chips embaixo do título: são muitos para dividir a linha com ele */}
+          filtros={
             <FaixaRolavel className="xl:flex-wrap">
               <Chip ativo={filtro === "todas"} onClick={() => setFiltro("todas")}>
                 Todas <span className="opacity-60">{conta("todas")}</span>
@@ -132,6 +130,8 @@ export function TelaRadar() {
                 Resolvidas
               </Chip>
             </FaixaRolavel>
+          }
+        >
           <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
             <AnimatePresence mode="popLayout">
               {lista.map((o, i) => {
@@ -146,10 +146,10 @@ export function TelaRadar() {
           </ul>
           {lista.length === 0 && (
             <p className="py-8 text-center text-suave">
-              {termo ? "Nada com essa busca." : "Nenhuma nota aqui. Anote na ficha do cliente."}
+              {termo ? "Nada com essa busca" : "Nenhuma nota"}
             </p>
           )}
-        </Painel>
+        </PainelLista>
       </motion.div>
     </div>
   );

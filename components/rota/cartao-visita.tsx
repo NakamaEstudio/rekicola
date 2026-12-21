@@ -279,7 +279,7 @@ export function LinhaFeita({ visita }: { visita: Visita }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-tinta">{c.nome}</span>
-          <span className="block text-xs text-suave">{venda !== null ? "Comprou" : "Visitado, sem venda"}</span>
+          <span className="block text-xs text-suave">{venda !== null ? "Comprou" : "Sem venda"}</span>
         </span>
         {venda !== null ? (
           <span className="num shrink-0 text-base text-naval">{moeda(venda)}</span>

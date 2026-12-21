@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cliente, fiadoDo } from "@/lib/dados/consultas";
+import { numeroPedido } from "@/lib/dados/fiscal";
 import { useLoja } from "@/lib/dados/loja";
 import type { Venda } from "@/lib/dados/tipos";
 import { diaMes } from "@/lib/domain/datas";
@@ -107,7 +108,7 @@ export function PassoRecibo({
         }
       : {
           icone: <Wallet size={16} />,
-          texto: <>Recebido no {NOME_FORMA[venda.forma]}</>,
+          texto: <>Pagamento recebido</>,
         },
   );
   if (venda.documento !== "sem_nota")
@@ -130,8 +131,8 @@ export function PassoRecibo({
       icone: <StickyNote size={16} />,
       texto: (
         <>
-          Anotado para a próxima: {faltou.length}{" "}
-          {faltou.length === 1 ? "item" : "itens"}
+          <b className="num">{faltou.length}</b>{" "}
+          {faltou.length === 1 ? "falta anotada" : "faltas anotadas"}
         </>
       ),
     });
@@ -175,7 +176,7 @@ export function PassoRecibo({
             rel="noreferrer"
             className="group pressiona flex h-14 items-center justify-center gap-2 rounded-full bg-naval font-semibold text-white hover:bg-naval-700"
           >
-            Enviar pedido no WhatsApp
+            Enviar no WhatsApp
           </a>
           <div className="grid grid-cols-2 gap-2">
             <Botao variante="contorno" onClick={() => setPedido(true)}>
@@ -217,7 +218,7 @@ export function DocumentoPedido({
           <div>
             <Logo tag altura={24} className="mb-2" />
             <p className="text-xs text-suave">
-              Pedido nº {venda.id.slice(-5).toUpperCase()} ·{" "}
+              Pedido nº {numeroPedido(venda.id)} ·{" "}
               {diaMes(venda.data)}
             </p>
           </div>

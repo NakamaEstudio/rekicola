@@ -2,12 +2,13 @@
 // B2 Receber pagamento e B3 Pagamento registrado (R30, R31, R23, R36),
 // mais a mensagem pronta de cobrança (R33).
 import { MessageCircle } from "lucide-react";
-import { motion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useMemo, useState } from "react";
 import { cliente, fiadoDo, type FiadoCliente } from "@/lib/dados/consultas";
 import { novoId } from "@/lib/dados/estado";
+import { pedidosParaNF, sugerirItensNF } from "@/lib/dados/fiscal";
 import { useLoja } from "@/lib/dados/loja";
-import type { DocumentoFiscal } from "@/lib/dados/tipos";
+import type { DocumentoFiscal, ItemNF } from "@/lib/dados/tipos";
 import { diaMes, dataCurta, somarDias } from "@/lib/domain/datas";
 import { alocarFIFO } from "@/lib/domain/fiado";
 import type { FormaPagamento } from "@/lib/domain/preco";
@@ -20,7 +21,8 @@ import {
   oi,
 } from "@/lib/formato";
 import { AnelFiado, partesFiado } from "./anel";
-import { Botao, CampoValor, CheckDesenhado, Chip, cx, Folha, RodapeFolha, Rotulo, Selo } from "../ui";
+import { CaixaItensNF, chaveItem } from "./itens-nf";
+import { Botao, CampoValor, CheckDesenhado, Chip, ComDica, cx, Folha, RodapeFolha, Rotulo, Selo } from "../ui";
 
 const FORMAS_RECEBER: FormaPagamento[] = ["dinheiro", "pix_pj", "pix_pf", "cheque", "cartao"];
 
@@ -103,15 +105,27 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
   const [forma, setForma] = useState<FormaPagamento>("dinheiro");
   const [documento, setDocumento] = useState<DocumentoFiscal>("sem_nota");
   const [nfEmitida, setNfEmitida] = useState(false);
-  const [feito, setFeito] = useState<{ valor: number; antes: FiadoCliente } | null>(null);
+  const [obsContadora, setObsContadora] = useState("");
+  // null = segue a sugestão (o que cabe no valor pago) até o Renato mexer.
+  const [escolha, setEscolha] = useState<Set<string> | null>(null);
+  const [feito, setFeito] = useState<{ valor: number; antes: FiadoCliente; itensNF?: ItemNF[] } | null>(null);
+  const reduzir = useReducedMotion();
+  // Lido uma vez ao abrir: depois de confirmar, os itens saem da lista.
+  const pedidos = useMemo(() => pedidosParaNF(estado, clienteId), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const valor = Math.min(lerValor(texto), fiado.saldo);
+  const marcados = escolha ?? sugerirItensNF(pedidos, valor);
 
   if (feito) return <Recibo clienteId={clienteId} {...feito} aoFechar={aoFechar} />;
 
-  const valor = Math.min(lerValor(texto), fiado.saldo);
   const fica = Math.max(0, fiado.saldo - valor);
   const { atrasado } = partesFiado(fiado, hoje);
 
   function confirmar() {
+    const comNota = documento !== "sem_nota";
+    const itensNF = comNota
+      ? pedidos.flatMap((p) => p.itens).filter((i) => marcados.has(chaveItem(i)))
+      : undefined;
     agir({
       tipo: "receber",
       pagamento: {
@@ -121,10 +135,12 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
         valor,
         forma,
         documento,
-        nfJaEmitida: nfEmitida,
+        nfJaEmitida: comNota && nfEmitida,
+        itensNF: itensNF?.length ? itensNF : undefined,
+        obsContadora: comNota && obsContadora.trim() ? obsContadora.trim() : undefined,
       },
     });
-    setFeito({ valor, antes: fiado });
+    setFeito({ valor, antes: fiado, itensNF });
   }
 
   return (
@@ -184,19 +200,58 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
       </div>
 
       <div>
-        <Rotulo className="mb-2">Documento</Rotulo>
-        <SeletorDocumento forma={forma} valor={documento} aoMudar={setDocumento} />
-        {documento !== "sem_nota" && (
-          <label className="mt-4 flex items-center gap-2 text-sm text-tinta">
-            <input
-              type="checkbox"
-              checked={nfEmitida}
-              onChange={(e) => setNfEmitida(e.target.checked)}
-              className="size-6 accent-turquesa"
-            />
-            A nota deste valor já foi emitida
-          </label>
+        {EXIGE_DOCUMENTO.includes(forma) ? (
+          <ComDica rotulo="Por que precisa de nota" dica="PIX PJ, cheque e cartão pedem nota ou cupom." className="mb-2">
+            {(botao) => (
+              <Rotulo className="flex items-center gap-1">
+                Documento {botao}
+              </Rotulo>
+            )}
+          </ComDica>
+        ) : (
+          <Rotulo className="mb-2">Documento</Rotulo>
         )}
+        <SeletorDocumento forma={forma} valor={documento} aoMudar={setDocumento} />
+        <AnimatePresence initial={false}>
+          {documento !== "sem_nota" && (
+            <motion.div
+              key="nf"
+              initial={reduzir ? false : { height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={reduzir ? undefined : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="flex flex-col gap-4 pt-4">
+                <label className="flex items-center gap-2 text-sm text-tinta">
+                  <input
+                    type="checkbox"
+                    checked={nfEmitida}
+                    onChange={(e) => setNfEmitida(e.target.checked)}
+                    className="size-6 accent-turquesa"
+                  />
+                  Nota já emitida
+                </label>
+                <CaixaItensNF
+                  pedidos={pedidos}
+                  marcados={marcados}
+                  aoMudar={setEscolha}
+                  valorPago={valor}
+                />
+                <label className="block">
+                  <span className="mb-2 block text-sm text-suave">Obs. para a contadora</span>
+                  <textarea
+                    value={obsContadora}
+                    onChange={(e) => setObsContadora(e.target.value)}
+                    rows={2}
+                    placeholder="Ex.: CNPJ da obra"
+                    className="w-full resize-none rounded-2xl bg-white px-4 py-2 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
+                  />
+                </label>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <RodapeFolha>
@@ -212,11 +267,13 @@ function Recibo({
   clienteId,
   valor,
   antes,
+  itensNF,
   aoFechar,
 }: {
   clienteId: string;
   valor: number;
   antes: FiadoCliente;
+  itensNF?: ItemNF[];
   aoFechar: () => void;
 }) {
   const { estado, hoje } = useLoja();
@@ -231,7 +288,7 @@ function Recibo({
       <CheckDesenhado />
       <p className="num text-4xl text-naval">{moeda(valor)}</p>
       {agora.saldo === 0 ? (
-        <Selo tom="ok">Conta zerada hoje</Selo>
+        <Selo tom="ok">Conta zerada</Selo>
       ) : (
         <p className="text-suave">
           {c.nome} ainda deve <span className="num text-tinta">{moeda(agora.saldo)}</span>
@@ -246,7 +303,7 @@ function Recibo({
             transition={{ delay: 0.2 + i * 0.12, duration: 0.2 }}
             className="flex items-center justify-between py-4 text-sm"
           >
-            <span>Compra de {diaMes(d.data)}</span>
+            <span>Compra {diaMes(d.data)}</span>
             {d.aberto === 0 ? (
               <Selo tom="ok">Paga</Selo>
             ) : d.aberto < d.total ? (
@@ -257,7 +314,19 @@ function Recibo({
           </motion.li>
         ))}
       </ul>
-      <RodapeFolha>
+      {itensNF && itensNF.length > 0 && (
+        <motion.p
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 + depois.length * 0.12 }}
+          className="w-full rounded-2xl bg-naval-50 px-4 py-2 text-left text-sm text-naval"
+        >
+          <span className="num">{itensNF.length}</span>{" "}
+          {itensNF.length === 1 ? "produto" : "produtos"} para a contadora ·{" "}
+          <span className="num">{moeda(itensNF.reduce((s, i) => s + i.valor, 0))}</span>
+        </motion.p>
+      )}
+      <RodapeFolha className="self-stretch">
         <Botao tamanho="g" className="w-full" onClick={aoFechar}>
           Pronto
         </Botao>

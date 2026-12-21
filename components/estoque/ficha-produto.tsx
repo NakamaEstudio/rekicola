@@ -12,7 +12,7 @@ import { statusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
 import { moeda, pct } from "@/lib/formato";
 import { FotoProduto } from "../imagens";
-import { Botao, Chip, cx, entrada, Rotulo, Selo } from "../ui";
+import { Botao, Chip, ComDica, cx, entrada, Rotulo, Selo } from "../ui";
 import { Campo, lucroUnidade, Passo } from "./comum";
 
 export const NOME_MOTIVO: Record<MotivoAjuste, string> = {
@@ -43,7 +43,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
   const [ajustou, setAjustou] = useState<number | null>(null);
   const [tudo, setTudo] = useState(false);
 
-  if (!p) return <p className="py-8 text-center text-suave">Produto não encontrado.</p>;
+  if (!p) return <p className="py-8 text-center text-suave">Produto não encontrado</p>;
 
   const preco = precoSugerido(p.custo, p.margem);
   const st = statusEstoque(p.estoque, p.minimo);
@@ -94,7 +94,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
 
   function confirmarAjuste() {
     if (!p || !motivo || diferenca === 0) return;
-    agir({ tipo: "ajustar_estoque", produtoId: p.id, contado, motivo, nota: nota.trim() || undefined, data: hoje });
+    agir({ tipo: "ajustar_estoque", produtoId: p.id, contado, antes: p.estoque, motivo, nota: nota.trim() || undefined, data: hoje });
     setAjustou(diferenca);
     setAjustando(false);
     setMotivo(null);
@@ -112,7 +112,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
           </div>
         </div>
         <p className="truncate text-sm text-suave">
-          Fornecedor: <span className="text-tinta">{fornecedor ? fornecedor.nome : "não informado"}</span>
+          Fornecedor: <span className="text-tinta">{fornecedor ? fornecedor.nome : "nenhum"}</span>
           {fornecedor?.cnpj && <span className="num"> · {fornecedor.cnpj}</span>}
         </p>
       </div>
@@ -121,7 +121,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
         <Numero rotulo="No carro" valor={String(p.estoque)} linha={`mín. ${p.minimo}`} selo={<Selo tom={st === "repor" ? "atrasado" : st === "ok" ? "ok" : "neutro"}>{NOME_STATUS[st]}</Selo>} alerta={st === "repor"} />
         <Numero rotulo="Preço de venda" valor={moeda(preco)} linha={`custo ${moeda(p.custo)}`} />
         <Numero rotulo="Margem" valor={pct(p.margem)} linha={`lucro ${moeda(lucroUnidade(preco, p.custo))} / un.`} />
-        <Numero rotulo="Vendido no mês" valor={String(vendidoMes)} linha="unidades" />
+        <Numero rotulo="Vendido no mês" valor={String(vendidoMes)} />
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -144,7 +144,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
       {ajustou !== null && !ajustando && (
         <p className="rounded-2xl bg-turquesa-50 px-4 py-2 text-sm text-turquesa-700">
           Estoque ajustado ({ajustou > 0 ? "+" : ""}
-          {ajustou}). Não conta como venda.
+          {ajustou})
         </p>
       )}
 
@@ -167,13 +167,18 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
                   <Passo valor={contado} aoMudar={setContado} rotulo="contadas" />
                 </div>
               </div>
-              <p className="text-sm">
-                Diferença:{" "}
-                <span className={cx("num font-semibold", diferenca < 0 ? "text-atrasado" : diferenca > 0 ? "text-turquesa-700" : "text-suave")}>
-                  {diferenca > 0 ? "+" : ""}
-                  {diferenca}
-                </span>
-              </p>
+              <ComDica rotulo="Sobre o ajuste" dica="O ajuste não conta como venda nem entra no fechamento.">
+                {(botao) => (
+                  <p className="flex items-center gap-1 text-sm">
+                    Diferença:{" "}
+                    <span className={cx("num font-semibold", diferenca < 0 ? "text-atrasado" : diferenca > 0 ? "text-turquesa-700" : "text-suave")}>
+                      {diferenca > 0 ? "+" : ""}
+                      {diferenca}
+                    </span>
+                    {botao}
+                  </p>
+                )}
+              </ComDica>
               <div className="flex flex-col gap-2">
                 <Rotulo>Motivo</Rotulo>
                 <div className="flex flex-wrap gap-2">
@@ -185,7 +190,6 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
                 </div>
               </div>
               <Campo rotulo="Nota (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="O que aconteceu" />
-              <p className="text-xs text-suave">O ajuste não conta como venda nem entra no fechamento.</p>
               <Botao tamanho="g" disabled={!motivo || diferenca === 0} onClick={confirmarAjuste}>
                 {diferenca === 0 ? "Conta igual ao app" : `Ajustar para ${contado}`}
               </Botao>
@@ -195,11 +199,8 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
       </AnimatePresence>
 
       <section className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between">
-          <Rotulo>Movimentação</Rotulo>
-          <span className="text-xs text-suave">{movs.length} registros</span>
-        </div>
-        {movs.length === 0 && <p className="py-4 text-center text-sm text-suave">Nada ainda.</p>}
+        <Rotulo>Movimentação</Rotulo>
+        {movs.length === 0 && <p className="py-4 text-center text-sm text-suave">Nada ainda</p>}
         <ul className="flex flex-col">
           {mostrados.map((m, i) => (
             <motion.li
@@ -208,7 +209,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
               className="flex min-h-12 items-center gap-4 py-2 shadow-[inset_0_-1px_0_#E5E8EC] last:shadow-none"
             >
               <span className="num w-12 shrink-0 text-sm text-suave">{diaMes(m.data)}</span>
-              <span className="min-w-0 flex-1 truncate text-sm text-tinta" title={m.linha}>
+              <span className="line-clamp-2 min-w-0 flex-1 text-sm text-tinta" title={m.linha}>
                 {m.linha}
               </span>
               <span

@@ -10,10 +10,10 @@ export function ProximaEtapa({ titulo, itens }: { titulo: string; itens: string[
   return (
     <div className="grade gap-y-6 pt-6 md:pt-8">
       <motion.div {...entrada(0, reduzir)} className="tudo">
-        <CabecalhoPagina titulo={titulo} linha="Chega na próxima etapa do protótipo" />
+        <CabecalhoPagina titulo={titulo} linha="Em breve" />
       </motion.div>
       <motion.div {...entrada(1, reduzir)} className="col-span-4 lg:col-span-6">
-        <Painel titulo="O que vai ter aqui" detalhe={`${itens.length} partes`}>
+        <Painel titulo="O que vem">
           <ul className="flex flex-col gap-2">
             {itens.map((i, n) => (
               <motion.li key={i} {...entrada(n + 2, reduzir)}>

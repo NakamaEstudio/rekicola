@@ -2,7 +2,7 @@
 // Componentes base da direção visual (chips em tom suave, botões em pílula,
 // botões redondos, bottom sheet que vira painel lateral no desktop).
 import { animate, AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
-import { X } from "lucide-react";
+import { ChevronDown, Info, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -212,7 +212,8 @@ export function Folha({
           />
           <motion.div
             className={cx(
-              "absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[32px] bg-white shadow-flutua",
+              // overflow-hidden: o rodapé grudado (fundo branco, cantos retos) não passa por cima dos cantos arredondados
+              "absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[32px] bg-white shadow-flutua",
               "md:top-[calc(var(--faixa,0px)+16px)] md:right-4 md:bottom-4 md:left-auto md:max-h-none md:w-[416px] md:rounded-[32px]",
             )}
             initial={reduzir ? { opacity: 0 } : fora}
@@ -401,5 +402,113 @@ export function CheckDesenhado({ tamanho = 72 }: { tamanho?: number }) {
         transition={{ duration: 0.35, delay: 0.15 }}
       />
     </motion.svg>
+  );
+}
+
+/**
+ * Dica que abre no toque (progressive disclosure). Hover não existe no
+ * celular e balão flutuante é cortado dentro da folha, então a explicação
+ * abre logo abaixo, no fluxo da tela. Uso:
+ *   <ComDica dica="Do total sai a taxa, o imposto e o custo.">
+ *     {(botao) => <p>Lucro da venda {botao}</p>}
+ *   </ComDica>
+ */
+export function ComDica({
+  dica,
+  rotulo = "Entenda",
+  children,
+  className,
+}: {
+  dica: ReactNode;
+  /** Nome acessível do botão "i". */
+  rotulo?: string;
+  children: (botao: ReactNode) => ReactNode;
+  className?: string;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const reduzir = useReducedMotion();
+  const id = useId();
+  const botao = (
+    <button
+      type="button"
+      aria-label={rotulo}
+      aria-expanded={aberta}
+      aria-controls={id}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setAberta((a) => !a);
+      }}
+      className={cx(
+        "pressiona -my-2 inline-grid size-8 shrink-0 place-items-center rounded-full align-middle transition-colors",
+        aberta ? "bg-naval-50 text-naval" : "text-suave hover:text-naval",
+      )}
+    >
+      <Info size={16} />
+    </button>
+  );
+  return (
+    <div className={className}>
+      {children(botao)}
+      <AnimatePresence initial={false}>
+        {aberta && (
+          <motion.div
+            id={id}
+            initial={reduzir ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={reduzir ? undefined : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <p className="mt-2 rounded-xl bg-naval-50 px-4 py-2 text-xs leading-5 font-normal text-naval">{dica}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Bloco recolhido: um link "Ver detalhes" que expande o conteúdo ali mesmo. */
+export function Detalhes({
+  rotulo = "Ver detalhes",
+  rotuloAberto = "Esconder",
+  children,
+  className,
+}: {
+  rotulo?: string;
+  rotuloAberto?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const reduzir = useReducedMotion();
+  const id = useId();
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={aberto}
+        aria-controls={id}
+        onClick={() => setAberto((a) => !a)}
+        className="pressiona inline-flex h-8 items-center gap-1 text-sm font-semibold text-naval"
+      >
+        {aberto ? rotuloAberto : rotulo}
+        <ChevronDown size={16} className={cx("transition-transform duration-200", aberto && "rotate-180")} />
+      </button>
+      <AnimatePresence initial={false}>
+        {aberto && (
+          <motion.div
+            id={id}
+            initial={reduzir ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={reduzir ? undefined : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="pt-2">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

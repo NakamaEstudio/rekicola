@@ -9,8 +9,10 @@ import { diaMes } from "@/lib/domain/datas";
 import { moeda, moedaCurta } from "@/lib/formato";
 import { AnelFiado } from "../fiado/anel";
 import { BotaoCobrar, FolhaReceber, TextoDiasSemZerar } from "../fiado/receber";
-import { CabecalhoPagina, Indicador, Linha, Painel, FaixaRolavel } from "../ds";
-import { Botao, Chip, cx, entrada, NumeroVivo, saida, Selo, useCelular } from "../ui";
+import { CabecalhoPagina, Indicador, Linha, PainelLista, FaixaRolavel } from "../ds";
+import { Botao, Chip, ComDica, cx, entrada, NumeroVivo, saida, Selo, useCelular } from "../ui";
+
+const DICA_FIADO = "Cada compra vence dia 5 do mês seguinte. Zerar é deixar o saldo em R$ 0,00.";
 
 type Filtro = "todos" | "atrasado" | "em_aberto";
 type Ordem = "vencimento" | "sem_zerar";
@@ -64,13 +66,20 @@ export function TelaFiado() {
   if (celular) {
     return (
       <div className="grade gap-y-6 pt-6">
-        <motion.h1 {...entrada(0, reduzir)} className="tudo font-titulo text-3xl font-bold text-naval">
-          Fiado
-        </motion.h1>
+        <ComDica rotulo="Quando vence" dica={DICA_FIADO} className="tudo">
+          {(botao) => (
+            <motion.h1
+              {...entrada(0, reduzir)}
+              className="flex items-center gap-1 font-titulo text-3xl font-bold text-naval"
+            >
+              Fiado {botao}
+            </motion.h1>
+          )}
+        </ComDica>
         <motion.section {...entrada(1, reduzir)} className="tudo cartao flex flex-col gap-4 p-4">
           <div>
             <p className="text-sm text-suave">
-              Seu dinheiro na rua · <span className="num">{r.linhas.length}</span> clientes
+              Na rua · <span className="num">{r.linhas.length}</span> {r.linhas.length === 1 ? "cliente" : "clientes"}
             </p>
             <p className="num text-4xl text-naval">
               <NumeroVivo valor={r.total} formatar={moeda} />
@@ -87,15 +96,13 @@ export function TelaFiado() {
             </div>
           </div>
         </motion.section>
-        <motion.div {...entrada(2, reduzir)} className="tudo flex flex-col gap-2">
+        <motion.div {...entrada(2, reduzir)} className="tudo">
           {chips}
-          <p className="text-sm text-suave">Vence dia 5 do mês seguinte · zerar = saldo em R$ 0,00</p>
         </motion.div>
         <ul className="tudo flex flex-col gap-2">
           <AnimatePresence mode="popLayout">
             {linhas.map(({ cliente: c, fiado: f }, i) => {
               const atrasado = f.status === "atrasado";
-              const compra = f.compras.map((x) => x.data).sort().at(0);
               return (
                 <motion.li
                   key={c.id}
@@ -110,9 +117,9 @@ export function TelaFiado() {
                   <div className="flex items-start gap-4">
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 font-semibold text-pretty text-tinta">{c.nome}</p>
-                      {compra && f.vence && (
+                      {f.vence && (
                         <p className="truncate text-sm text-suave">
-                          Compra {diaMes(compra)} · {atrasado ? "venceu" : "vence"} {diaMes(f.vence)}
+                          {atrasado ? "Venceu" : "Vence"} {diaMes(f.vence)}
                         </p>
                       )}
                       <p className="truncate text-sm">
@@ -137,7 +144,7 @@ export function TelaFiado() {
             })}
           </AnimatePresence>
         </ul>
-        {linhas.length === 0 && <p className="tudo py-8 text-center text-suave">Ninguém nessa lista.</p>}
+        {linhas.length === 0 && <p className="tudo py-8 text-center text-suave">Ninguém nesta lista</p>}
         <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
       </div>
     );
@@ -146,10 +153,17 @@ export function TelaFiado() {
   return (
     <div className="grade gap-y-6 pt-8">
       <motion.div {...entrada(0, reduzir)} className="tudo">
-        <CabecalhoPagina
-          titulo="Fiado"
-          linha={`${r.linhas.length} clientes devendo · ${nAtrasados} com conta atrasada`}
-        />
+        <ComDica rotulo="Quando vence" dica={DICA_FIADO}>
+          {(botao) => (
+            <CabecalhoPagina
+              titulo={
+                <span className="inline-flex items-center gap-1">
+                  Fiado {botao}
+                </span>
+              }
+            />
+          )}
+        </ComDica>
       </motion.div>
 
       <motion.div {...entrada(1, reduzir)} className="tudo grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-6">
@@ -172,16 +186,11 @@ export function TelaFiado() {
         <Indicador
           rotulo="Clientes devendo"
           valor={<NumeroVivo valor={r.linhas.length} formatar={(v) => String(Math.round(v))} />}
-          linha="com saldo em aberto"
         />
       </motion.div>
 
       <motion.div {...entrada(2, reduzir)} className="tudo">
-        <Painel
-          titulo="Quem deve"
-          detalhe={`${linhas.length} ${linhas.length === 1 ? "cliente" : "clientes"} nesta lista`}
-          acao={chips}
-        >
+        <PainelLista titulo="Quem deve" filtros={chips}>
           <ul className="flex flex-col gap-2">
             <AnimatePresence mode="popLayout">
               {linhas.map(({ cliente: c, fiado: f }, i) => (
@@ -235,8 +244,8 @@ export function TelaFiado() {
               ))}
             </AnimatePresence>
           </ul>
-          {linhas.length === 0 && <p className="py-8 text-center text-suave">Ninguém nessa lista.</p>}
-        </Painel>
+          {linhas.length === 0 && <p className="py-8 text-center text-suave">Ninguém nesta lista</p>}
+        </PainelLista>
       </motion.div>
       <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
     </div>

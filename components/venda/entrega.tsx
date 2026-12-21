@@ -102,7 +102,7 @@ function Assinatura({ aoMudar }: { aoMudar: (dataUrl: string) => void }) {
         />
         {vazia && (
           <span className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-suave">
-            Assine aqui com o dedo
+            Assine aqui
           </span>
         )}
       </div>
@@ -173,7 +173,7 @@ export function PassoEntrega({ aoFinalizar }: { aoFinalizar: (e: Entrega) => voi
 
       {quem === "recebeu" && (
         <div className="cartao flex flex-col gap-4 p-4 lg:p-6">
-          <Campo rotulo="Nome de quem recebeu" valor={nome} aoMudar={setNome} />
+          <Campo rotulo="Quem recebeu" valor={nome} aoMudar={setNome} />
           <Campo rotulo="CPF ou RG" valor={documento} aoMudar={setDocumento} modo="numeric" />
           <Assinatura aoMudar={setAssinatura} />
         </div>

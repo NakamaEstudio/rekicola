@@ -12,7 +12,7 @@ import { dataLonga } from "@/lib/domain/datas";
 import { DESGASTE_CARRO, fecharDia } from "@/lib/domain/rota";
 import { lerValor, moeda } from "@/lib/formato";
 import { AvatarRenato } from "../marca";
-import { Botao, CampoValor, cx, entrada, NumeroVivo, Rotulo } from "../ui";
+import { Botao, CampoValor, ComDica, cx, entrada, NumeroVivo, Rotulo } from "../ui";
 
 export function TelaFechar() {
   const { estado, agir, hoje } = useLoja();
@@ -117,7 +117,7 @@ export function TelaFechar() {
 
           {r.faltam > 0 && (
             <p className="rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-4 text-sm text-tinta">
-              Faltam {r.faltam} · dá para fechar assim mesmo
+              Faltam {r.faltam} {r.faltam === 1 ? "visita" : "visitas"}
             </p>
           )}
 
@@ -134,14 +134,18 @@ export function TelaFechar() {
               />
               <CampoValor rotulo="Almoço" valor={almoco} aoMudar={setAlmoco} />
             </div>
-            <div className="flex items-center justify-between rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-4">
-              <span className="flex items-center gap-2 text-sm text-suave">
-                <Lock size={16} /> Desgaste do carro
-              </span>
-              <span className="num text-lg text-tinta">
-                {moeda(DESGASTE_CARRO)}
-              </span>
-            </div>
+            <ComDica dica="Valor fixo por dia de rota, já entra nos custos." rotulo="Sobre o desgaste do carro">
+              {(botao) => (
+                <div className="flex items-center justify-between rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-4">
+                  <span className="flex items-center gap-2 text-sm text-suave">
+                    <Lock size={16} /> Desgaste do carro {botao}
+                  </span>
+                  <span className="num text-lg text-tinta">
+                    {moeda(DESGASTE_CARRO)}
+                  </span>
+                </div>
+              )}
+            </ComDica>
             <div className="grid grid-cols-[1fr_1.4fr] gap-4">
               <CampoValor rotulo="Outros" valor={outros} aoMudar={setOutros} />
               <label className="block">
@@ -149,7 +153,7 @@ export function TelaFechar() {
                 <input
                   value={outrosDesc}
                   onChange={(e) => setOutrosDesc(e.target.value)}
-                  placeholder="Pedágio…"
+                  placeholder="Pedágio"
                   className="h-12 w-full rounded-2xl bg-white px-4 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
                 />
               </label>

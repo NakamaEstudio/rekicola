@@ -3,6 +3,7 @@
 // "chamar de volta" com mensagem pronta.
 import { ArrowRight, MessageCircle, Plus, Radar } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { fiadoDo, situacaoDo, ultimaCompra } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
@@ -10,7 +11,7 @@ import { dataCurta, diaMes, somarDias } from "@/lib/domain/datas";
 import { linkWhatsApp, moeda, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
 import { AvatarCliente } from "../imagens";
-import { Busca, CabecalhoPagina, Linha, Painel, FaixaRolavel } from "../ds";
+import { Busca, CabecalhoPagina, Linha, PainelLista, FaixaRolavel } from "../ds";
 import { Ir, useIr } from "../nav";
 import { Botao, BotaoRedondo, Chip, cx, entrada, saida } from "../ui";
 
@@ -21,7 +22,15 @@ export function TelaClientes() {
   const { ir } = useIr();
   const [filtro, setFiltro] = useState<Filtro>("ativos");
   const [busca, setBusca] = useState("");
-  const [novo, setNovo] = useState(false);
+  // O Painel do mês e os Primeiros cadastros abrem aqui com ?novo=1
+  const veioPeloLink = useSearchParams().get("novo") === "1";
+  const router = useRouter();
+  const [novo, setNovoBruto] = useState(veioPeloLink);
+  const setNovo = (v: boolean) => {
+    setNovoBruto(v);
+    // fecha e tira o ?novo=1, para voltar ou recarregar não abrir de novo
+    if (!v && veioPeloLink) router.replace("/clientes");
+  };
   const reduzir = useReducedMotion();
   const notasRadar = estado.observacoes.filter((o) => !o.resolvida && (o.etiqueta === "produto" || o.etiqueta === "preco")).length;
 
@@ -49,15 +58,11 @@ export function TelaClientes() {
     `${l.c.nome} ${l.c.cidade} ${l.c.bairro} ${l.c.contato}`.toLowerCase().includes(busca.toLowerCase()),
   );
 
-  const nSumidos = grupos.sumidos.length;
-  const nFiado = grupos.fiado.length;
-
   return (
     <div className="grade gap-y-6 pt-6 md:pt-8">
       <motion.div {...entrada(0, reduzir)} className="tudo">
         <CabecalhoPagina
           titulo="Clientes"
-          linha={`${grupos.ativos.length} ativos · ${nSumidos} sem comprar há mais de 45 dias`}
           acoes={
             <>
               <Busca valor={busca} aoMudar={setBusca} rotulo="Buscar cliente" dica="Nome ou cidade" className="min-w-0 flex-1 xl:w-80 xl:flex-none" />
@@ -82,7 +87,7 @@ export function TelaClientes() {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold text-tinta">Radar de ideias</span>
             <span className="block truncate text-sm text-suave">
-              <span className="num">{notasRadar}</span> pedidos e preços dos clientes
+              <span className="num">{notasRadar}</span> pedidos e preços
             </span>
           </span>
           <ArrowRight size={24} className="shrink-0 text-suave transition-transform group-hover:translate-x-0.5" />
@@ -90,11 +95,9 @@ export function TelaClientes() {
       </motion.div>
 
       <motion.div {...entrada(1, reduzir)} className="tudo">
-        <Painel
-          soltoNoCelular
+        <PainelLista
           titulo={TITULO[filtro]}
-          detalhe={`${lista.length} ${lista.length === 1 ? "cliente" : "clientes"}${nFiado && filtro === "ativos" ? ` · ${nFiado} com fiado` : ""}`}
-          acao={
+          filtros={
             <FaixaRolavel>
               {(
                 [
@@ -139,13 +142,13 @@ export function TelaClientes() {
                     }
                     meta2={
                       sit.chamarDeVolta && ultimaChamada(c.chamadas) ? (
-                        `Chamado para voltar em ${diaMes(ultimaChamada(c.chamadas)!)}`
+                        `Chamado de volta ${diaMes(ultimaChamada(c.chamadas)!)}`
                       ) : sit.inativaEm ? (
                         <span className="text-atrasado">Vira inativo em {sit.inativaEm} dias</span>
                       ) : sit.chamarDeVolta ? (
-                        `Sem comprar há ${sit.diasSemComprar} dias`
+                        `${sit.diasSemComprar} dias sem comprar`
                       ) : ultima ? (
-                        `Último pedido em ${diaMes(ultima)}`
+                        `Último pedido ${diaMes(ultima)}`
                       ) : (
                         "Nunca comprou"
                       )
@@ -174,8 +177,8 @@ export function TelaClientes() {
               ))}
             </AnimatePresence>
           </ul>
-          {lista.length === 0 && <p className="py-8 text-center text-suave">Ninguém nessa lista.</p>}
-        </Painel>
+          {lista.length === 0 && <p className="py-8 text-center text-suave">Ninguém nessa lista</p>}
+        </PainelLista>
       </motion.div>
 
       <FolhaCliente
@@ -195,6 +198,6 @@ function ultimaChamada(chamadas?: string[]) {
 const TITULO: Record<Filtro, string> = {
   ativos: "Clientes ativos",
   fiado: "Com fiado",
-  sumidos: "Sem comprar há mais de 45 dias",
+  sumidos: "Sem comprar há +45 dias",
   inativos: "Inativos",
 };

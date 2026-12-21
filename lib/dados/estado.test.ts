@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { clienteInativo, fichaDo, fiadoDo, situacaoDo } from "./consultas";
-import { estadoInicial, redutor } from "./estado";
-import { HOJE } from "./seed";
+import { redutor as redutorComIdem, type Acao, type Estado } from "./estado";
+import { estadoInicial, HOJE } from "./exemplo";
 import { SEM_CATEGORIA, type Cliente, type Produto, type Venda } from "./tipos";
+
+const redutor = (e: Estado, a: Acao) => redutorComIdem(e, a, "op-1");
 
 const venda: Venda = {
   id: "v-teste",
@@ -125,7 +127,7 @@ describe("loja do protótipo", () => {
 
   it("R48: ajuste acerta a contagem sem virar venda", () => {
     const e0 = estadoInicial();
-    const e = redutor(e0, { tipo: "ajustar_estoque", produtoId: "pr-21", contado: 57, motivo: "perda", data: HOJE });
+    const e = redutor(e0, { tipo: "ajustar_estoque", produtoId: "pr-21", contado: 57, antes: e0.produtos.find((p) => p.id === "pr-21")!.estoque, motivo: "perda", data: HOJE });
     expect(e.produtos.find((x) => x.id === "pr-21")?.estoque).toBe(57);
     expect(e.movimentos.at(-1)).toMatchObject({ tipo: "ajuste", qtd: -3, antes: 60, motivo: "perda" });
     expect(e.vendas).toHaveLength(e0.vendas.length);
@@ -135,5 +137,35 @@ describe("loja do protótipo", () => {
     let e = redutor(estadoInicial(), { tipo: "sinal", online: false });
     e = redutor(e, { tipo: "nova_categoria", nome: "Vernizes" });
     expect(e.pendentes).toBe(1);
+  });
+
+  it("ids: a mesma operação aplicada duas vezes dá o mesmo resultado", () => {
+    const e0 = estadoInicial();
+    const pr = e0.produtos[0];
+    const acoes: Acao[] = [
+      { tipo: "salvar_venda", venda, faltou: ["2x Cola"] },
+      { tipo: "cancelar_venda", vendaId: venda.id, motivo: "Errei" },
+      { tipo: "incluir_hoje", clienteId: "c-rio" },
+      { tipo: "dar_entrada", data: HOJE, itens: [{ produtoId: pr.id, qtd: 3, custo: 9 }] },
+      { tipo: "ajustar_estoque", produtoId: pr.id, contado: 1, antes: 4, motivo: "perda", data: HOJE },
+      { tipo: "marcar_nf", origem: "venda", origemId: "v-201", status: "emitida", data: HOJE },
+    ];
+    const rodar = () => acoes.reduce((e, a, i) => redutorComIdem(e, a, `op-${i}`), estadoInicial());
+    expect(rodar()).toEqual(rodar());
+    const ids = rodar().movimentos.map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("venda reenviada não duplica nem baixa o estoque de novo", () => {
+    const e1 = redutor(estadoInicial(), { tipo: "salvar_venda", venda, faltou: [] });
+    expect(redutor(e1, { tipo: "salvar_venda", venda, faltou: [] })).toBe(e1);
+  });
+
+  it("R48: o ajuste vale pela diferença e preserva a entrada feita no meio", () => {
+    const e0 = estadoInicial();
+    const p = e0.produtos[0];
+    const e1 = redutor(e0, { tipo: "dar_entrada", data: HOJE, itens: [{ produtoId: p.id, qtd: 10, custo: p.custo }] });
+    const e2 = redutor(e1, { tipo: "ajustar_estoque", produtoId: p.id, contado: p.estoque + 2, antes: p.estoque, motivo: "contagem", data: HOJE });
+    expect(e2.produtos[0].estoque).toBe(p.estoque + 12);
   });
 });

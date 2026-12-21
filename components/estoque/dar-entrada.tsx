@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useLoja } from "@/lib/dados/loja";
 import { lerEntradaRapida, statusEstoque } from "@/lib/domain/estoque";
 import { lerValor, moeda } from "@/lib/formato";
-import { Botao, CheckDesenhado, Chip, cx, entrada, Rotulo, saida } from "../ui";
+import { Botao, CheckDesenhado, Chip, ComDica, cx, entrada, Rotulo, saida } from "../ui";
 import { Passo, textoValor } from "./comum";
 
 type LinhaEntrada = { produtoId: string; qtd: number; custoTxt: string };
@@ -113,10 +113,9 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-tinta">
                   <span className="num">{rapida.qtd}</span> × {daRapida.nome}
                 </span>
-                <span className="shrink-0 text-xs text-suave">Enter</span>
               </>
             ) : (
-              <span className="text-sm text-atrasado">Nenhum produto com o código {rapida.codigo}</span>
+              <span className="text-sm text-atrasado">Código {rapida.codigo} não existe</span>
             )}
           </button>
         )}
@@ -143,7 +142,7 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
           </ul>
         )}
         {q && !rapida && achados.length === 0 && (
-          <p className="px-2 text-sm text-suave">Nada novo com “{busca.trim()}”.</p>
+          <p className="px-2 text-sm text-suave">Nada com “{busca.trim()}”</p>
         )}
       </div>
 
@@ -165,14 +164,24 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
       )}
 
       <section className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-4">
-          <Rotulo>Nesta entrada</Rotulo>
-          <span className="text-xs text-suave">Os que estão para repor já vêm aqui</span>
-        </div>
+        <ComDica
+          rotulo="Sobre a lista da compra"
+          dica={
+            <>
+              Quem está para repor já vem na lista, completando até o dobro do mínimo. Na busca, “24x6” põe 24
+              unidades do código 6.
+            </>
+          }
+        >
+          {(botao) => (
+            <div className="flex items-center gap-1">
+              <Rotulo>Nesta compra</Rotulo>
+              {botao}
+            </div>
+          )}
+        </ComDica>
         {linhas.length === 0 && (
-          <p className="rounded-2xl bg-fundo px-4 py-6 text-center text-sm text-suave">
-            Busque o produto ou digite “24x6”.
-          </p>
+          <p className="rounded-2xl bg-fundo px-4 py-6 text-center text-sm text-suave">Nenhum produto</p>
         )}
         <ul className="flex flex-col gap-2">
           <AnimatePresence mode="popLayout" initial={false}>
@@ -216,7 +225,7 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
                       aoMudar={(qtd) => setLinhas((ls) => ls.map((x) => (x.produtoId === l.produtoId ? { ...x, qtd } : x)))}
                     />
                     <label className="min-w-32 flex-1">
-                      <span className="mb-1 block truncate text-xs text-suave">Custo un. · antes {moeda(p.custo)}</span>
+                      <span className="mb-1 block truncate text-xs text-suave">Custo · era {moeda(p.custo)}</span>
                       <span className="flex h-12 items-center gap-2 rounded-2xl bg-white px-4 ring-1 ring-linha ring-inset focus-within:ring-2 focus-within:ring-turquesa">
                         <span className="text-sm text-suave">R$</span>
                         <input
@@ -237,8 +246,7 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
                     <p className="flex items-start gap-2 rounded-2xl bg-atrasado-50 px-4 py-2 text-sm text-tinta">
                       <TriangleAlert size={16} className="mt-0.5 shrink-0 text-atrasado" />
                       <span>
-                        O custo novo ({moeda(custo)}) vale para as{" "}
-                        <span className="num">{p.estoque + l.qtd}</span> unidades, não só para estas.
+                        Novo custo vale para todas as <span className="num">{p.estoque + l.qtd}</span> unidades
                       </span>
                     </p>
                   )}

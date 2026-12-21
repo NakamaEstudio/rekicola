@@ -26,7 +26,7 @@ import { CartaoNota, NovaNota } from "../clientes/notas";
 import { CabecalhoPagina, Indicador, Painel } from "../ds";
 import { BotaoCobrar, FolhaReceber } from "../fiado/receber";
 import { Ir, Tela } from "../nav";
-import { Botao, BotaoRedondo, cx, entrada, NumeroVivo, Selo } from "../ui";
+import { Botao, BotaoRedondo, ComDica, cx, entrada, NumeroVivo, Selo } from "../ui";
 
 export function TelaFichaCliente() {
   const id = useSearchParams().get("id");
@@ -53,7 +53,6 @@ function Ficha({ id }: { id: string | null }) {
           className="tudo"
           voltar={{ href: "/clientes", rotulo: "Voltar para clientes" }}
           titulo="Cliente não encontrado"
-          linha="Ele pode ter sido apagado deste aparelho"
         />
       </div>
     );
@@ -100,16 +99,23 @@ function Ficha({ id }: { id: string | null }) {
       </motion.div>
 
       {(inativo || sit.inativaEm || sit.chamarDeVolta) && (
-        <motion.div {...entrada(1, reduzir)} className="tudo flex flex-wrap items-center gap-2">
-          {inativo ? (
-            <Selo tom="atrasado">Inativo{c.inativadoEm ? ` desde ${diaMes(c.inativadoEm)}` : " · 5 meses sem comprar"}</Selo>
-          ) : sit.inativaEm ? (
-            <Selo tom="atrasado">Vira inativo em {sit.inativaEm} dias</Selo>
-          ) : null}
-          {sit.chamarDeVolta && !inativo && <Selo tom="neutro">Sem comprar há {sit.diasSemComprar} dias</Selo>}
-          {c.chamadas?.length ? (
-            <span className="text-sm text-suave">Chamado para voltar em {diaMes(c.chamadas.at(-1)!)}</span>
-          ) : null}
+        <motion.div {...entrada(1, reduzir)} className="tudo">
+          <ComDica rotulo="Quando o cliente fica inativo" dica="Com 5 meses sem comprar, sai da rota e da lista principal.">
+            {(botao) => (
+              <div className="flex flex-wrap items-center gap-2">
+                {inativo ? (
+                  <Selo tom="atrasado">Inativo{c.inativadoEm ? ` desde ${diaMes(c.inativadoEm)}` : ""}</Selo>
+                ) : sit.inativaEm ? (
+                  <Selo tom="atrasado">Vira inativo em {sit.inativaEm} dias</Selo>
+                ) : null}
+                {(inativo && !c.inativadoEm) || (!inativo && sit.inativaEm) ? botao : null}
+                {sit.chamarDeVolta && !inativo && <Selo tom="neutro">{sit.diasSemComprar} dias sem comprar</Selo>}
+                {c.chamadas?.length ? (
+                  <span className="text-sm text-suave">Chamado de volta {diaMes(c.chamadas.at(-1)!)}</span>
+                ) : null}
+              </div>
+            )}
+          </ComDica>
         </motion.div>
       )}
 
@@ -128,7 +134,7 @@ function Ficha({ id }: { id: string | null }) {
               )}
               {compraAtrasada ? (
                 <p className="text-sm text-atrasado">
-                  Compra de {diaMes(compraAtrasada.data)} venceu {diaMes(compraAtrasada.vencimento)} · {fiado.diasAtraso} dias de atraso
+                  Venceu {diaMes(compraAtrasada.vencimento)} · {fiado.diasAtraso} dias de atraso
                 </p>
               ) : fiado.saldo > 0 && fiado.vence ? (
                 <p className="text-sm text-suave">Vence {diaMes(fiado.vence)}</p>
@@ -141,20 +147,32 @@ function Ficha({ id }: { id: string | null }) {
 
           {(fiado.ultimoZerado || ficha.maiorSaldo > 0) && (
             <div className="flex flex-col gap-4 rounded-2xl bg-fundo p-4">
-              <p className="text-sm text-tinta">
-                {fiado.ultimoZerado ? (
-                  <>
-                    Última vez zerado: <span className="font-semibold">{diaMes(fiado.ultimoZerado)}</span>
-                    <span className="text-suave"> · {haQuanto(fiado.ultimoZerado, hoje)}</span>
-                  </>
-                ) : fiado.saldo > 0 ? (
-                  <span className="text-atrasado">Nunca zerou o fiado</span>
-                ) : (
-                  "Fiado sempre pago"
+              <ComDica
+                rotulo="Como contam estes números"
+                dica={
+                  fiado.ultimoZerado
+                    ? "Fiado comprado e pago desde a última vez que zerou. Maior saldo: o máximo que já deveu."
+                    : "Todo o fiado comprado e pago. Maior saldo: o máximo que já deveu."
+                }
+              >
+                {(botao) => (
+                  <p className="flex items-center gap-1 text-sm text-tinta">
+                    {fiado.ultimoZerado ? (
+                      <span>
+                        Zerou em <span className="font-semibold">{diaMes(fiado.ultimoZerado)}</span>
+                        <span className="text-suave"> · {haQuanto(fiado.ultimoZerado, hoje)}</span>
+                      </span>
+                    ) : fiado.saldo > 0 ? (
+                      <span className="text-atrasado">Nunca zerou</span>
+                    ) : (
+                      <span>Sempre pagou</span>
+                    )}
+                    {botao}
+                  </p>
                 )}
-              </p>
+              </ComDica>
               <dl className="grid grid-cols-3 gap-4">
-                <Numero rotulo={fiado.ultimoZerado ? "Comprou" : "Comprou fiado"} valor={moedaCurta(ficha.desdeZerado.comprou)} />
+                <Numero rotulo="Comprou" valor={moedaCurta(ficha.desdeZerado.comprou)} />
                 <Numero rotulo="Pagou" valor={moedaCurta(ficha.desdeZerado.pagou)} />
                 <Numero rotulo="Maior saldo" valor={moedaCurta(ficha.maiorSaldo)} />
               </dl>
@@ -201,12 +219,12 @@ function Ficha({ id }: { id: string | null }) {
           <Indicador
             rotulo="Pedidos no ano"
             valor={ficha.pedidosNoAno}
-            linha={ficha.pedidosNoAno ? `média de ${moedaCurta(ficha.ticketMedio)}` : "—"}
+            linha={ficha.pedidosNoAno ? `média ${moedaCurta(ficha.ticketMedio)}` : "—"}
           />
           <div className="cartao col-span-2 flex min-w-0 flex-col gap-4 p-4 lg:p-6">
             <p className="text-sm font-medium text-suave">Mais compra</p>
             {ficha.maisCompra.length === 0 ? (
-              <p className="text-sm text-suave">Ainda não comprou nada.</p>
+              <p className="text-sm text-suave">Nada ainda</p>
             ) : (
               <ol className="flex flex-col gap-2">
                 {ficha.maisCompra.map((p, i) => (
@@ -226,8 +244,7 @@ function Ficha({ id }: { id: string | null }) {
         {/* R43: observações e oportunidades → Radar */}
         <motion.div {...entrada(4, reduzir)}>
           <Painel
-            titulo="Observações e oportunidades"
-            detalhe="O que o cliente falou vai para o Radar de ideias"
+            titulo="Notas"
             acao={
               <Ir href="/radar" className="group inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold text-naval hover:bg-fundo">
                 Ver no Radar <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
@@ -251,7 +268,7 @@ function Ficha({ id }: { id: string | null }) {
         <motion.div {...entrada(5, reduzir)}>
           <Painel titulo="Histórico" detalhe={`${ficha.vendas.length} pedidos · ${estado.pagamentos.filter((p) => p.clienteId === c.id).length} pagamentos`}>
             {ficha.historico.length === 0 ? (
-              <p className="py-4 text-center text-sm text-suave">Nada por aqui ainda.</p>
+              <p className="py-4 text-center text-sm text-suave">Nada ainda</p>
             ) : (
               <ol className="flex flex-col">
                 {eventos.map((ev, i) => {
@@ -333,9 +350,7 @@ function Ficha({ id }: { id: string | null }) {
               </Botao>
             ) : confirmarInativo ? (
               <div className="cartao flex flex-col gap-4 p-4">
-                <p className="text-sm text-tinta">
-                  Sai da rota e da lista principal. Fica em Inativos e pode ser reativado quando quiser.
-                </p>
+                <p className="text-sm text-tinta">Sai da rota e vai para Inativos</p>
                 <div className="flex gap-2">
                   <Botao variante="contorno" className="flex-1" onClick={() => setConfirmarInativo(false)}>
                     Cancelar
@@ -354,7 +369,7 @@ function Ficha({ id }: { id: string | null }) {
               </div>
             ) : (
               <Botao variante="fantasma" className="w-full text-suave hover:text-atrasado" onClick={() => setConfirmarInativo(true)}>
-                <UserX size={16} /> Tornar cliente inativo
+                <UserX size={16} /> Inativar cliente
               </Botao>
             )}
           </div>
@@ -435,18 +450,18 @@ function Evento({ ev }: { ev: EventoFicha }) {
     case "pagamento":
       icone = <Wallet size={16} />;
       titulo = `Pagou ${moeda(ev.pagamento.valor)}`;
-      meta = `${diaMes(ev.data)} · ${NOME_FORMA[ev.pagamento.forma]}${ev.saldoDepois > 0 ? ` · fiado ficou em ${moeda(ev.saldoDepois)}` : ""}`;
+      meta = `${diaMes(ev.data)} · ${NOME_FORMA[ev.pagamento.forma]}${ev.saldoDepois > 0 ? ` · resta ${moeda(ev.saldoDepois)}` : ""}`;
       break;
     case "zerou":
       icone = <CircleCheck size={16} />;
       titulo = "Conta zerada";
-      meta = `${diaMes(ev.data)} · o fiado chegou a R$ 0,00`;
+      meta = diaMes(ev.data);
       destaque = true;
       break;
     case "chamada":
       icone = <MessageCircle size={16} />;
       titulo = "Chamado para voltar";
-      meta = `${diaMes(ev.data)} · mensagem no WhatsApp`;
+      meta = `${diaMes(ev.data)} · WhatsApp`;
       break;
     case "cadastro":
       icone = <UserPlus size={16} />;

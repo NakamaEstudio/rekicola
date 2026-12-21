@@ -1,11 +1,16 @@
 // Dados de exemplo, fictícios, com ids fixos para a tela ser igual em
 // qualquer aparelho. Cidades e tipo de cliente vêm dos wireframes.
 // Total, custo e lucro das vendas saem de calcularVenda, nunca digitados.
-import { vencimentoPadrao } from "../domain/datas";
+import { somarDias, vencimentoPadrao } from "../domain/datas";
+import { DESGASTE_CARRO } from "../domain/rota";
+import { itensDaVenda } from "./fiscal";
 import { calcularVenda, precoSugerido, type FormaPagamento } from "../domain/preco";
 import type {
   Cliente,
+  Configuracao,
+  DiaFechado,
   DiaRota,
+  EmissaoNF,
   DocumentoFiscal,
   Fornecedor,
   ItemVenda,
@@ -172,6 +177,9 @@ function venda(
   };
 }
 
+// Silva: fiado sem nota; a NF sai no recebimento de dezembro (R35, pg-1)
+const v103 = venda("v-103", "c-silva", "2026-11-19", "fiado", "sem_nota", [item("57", 6), item("3", 10)]);
+
 // Bom Pinho: zerou em setembro e voltou a dever em outubro → atrasado
 const v100 = venda("v-100", "c-pinho", "2026-08-20", "fiado", "sem_nota", [item("57", 3), item("34", 10)]);
 // Vado: comprou fiado em novembro e pagou tudo → em dia
@@ -248,7 +256,7 @@ export const vendas: Venda[] = [
   venda("v-101", "c-pinho", "2026-10-15", "fiado", "sem_nota", [item("57", 4), item("3", 8)]),
   venda("v-102", "c-pinho", "2026-11-12", "fiado", "sem_nota", [item("12", 4), item("21", 6)]),
   // Silva: fiado de novembro pago em parte → atrasado
-  venda("v-103", "c-silva", "2026-11-19", "fiado", "nf", [item("57", 6), item("3", 10)]),
+  v103,
   // Mar Azul: comprou em dezembro, vence em janeiro → em aberto
   venda("v-104", "c-marazul", "2026-12-03", "fiado", "sem_nota", [item("57", 5), item("8", 12), item("71", 4)]),
   v105,
@@ -266,7 +274,17 @@ export const vendas: Venda[] = [
 
 export const pagamentos: PagamentoFiado[] = [
   { id: "pg-0", clienteId: "c-pinho", data: "2026-09-04", valor: v100.total, forma: "dinheiro" },
-  { id: "pg-1", clienteId: "c-silva", data: "2026-12-01", valor: 500, forma: "pix_pj", documento: "nf" },
+  {
+    id: "pg-1",
+    clienteId: "c-silva",
+    data: "2026-12-01",
+    valor: 500,
+    forma: "pix_pj",
+    documento: "nf",
+    // R35: só as colas entram nesta NF; as fitas ficam para a próxima
+    itensNF: itensDaVenda(v103).slice(0, 1),
+    obsContadora: "Mandar a nota no e-mail do financeiro (Joana)",
+  },
   { id: "pg-2", clienteId: "c-vado", data: "2026-12-10", valor: v105.total, forma: "dinheiro" },
   { id: "pg-3", clienteId: "c-kraus", data: "2026-12-01", valor: 300, forma: "dinheiro" },
   { id: "pg-4", clienteId: "c-kobus", data: "2026-10-05", valor: v300.total, forma: "pix_pf" },
@@ -336,4 +354,61 @@ export const diaDeHoje: DiaRota = {
     { id: "vi-9", clienteId: "c-casa", ordem: 9, resultado: "a_visitar" },
     { id: "vi-10", clienteId: "c-viva", ordem: 10, resultado: "a_visitar" },
   ],
+};
+
+// R10, R49: dias de rota já fechados. Um por dia em que houve venda (cada
+// cliente numa rota), com gasolina, almoço e extras que variam de dia a dia.
+function custosDoDia(data: string, n: number) {
+  const semente = Number(data.replaceAll("-", "")) + n * 7;
+  return {
+    gasolina: 90 + (semente % 9) * 10,
+    almoco: 28 + (semente % 4) * 5,
+    outros: semente % 5 === 0 ? 25 : 0,
+    outrosDescricao: semente % 5 === 0 ? "Pedágio e estacionamento" : undefined,
+  };
+}
+
+export const diasFechados: DiaFechado[] = (() => {
+  const vistos = new Map<string, DiaFechado>();
+  for (const v of vendas) {
+    if (v.data >= HOJE) continue;
+    const c = clientes.find((x) => x.id === v.clienteId);
+    const rotaId = c?.rotaId ?? "r-litoral";
+    const id = `df-${v.data}-${rotaId}`;
+    if (!vistos.has(id)) {
+      vistos.set(id, { id, rotaId, data: v.data, custos: custosDoDia(v.data, vistos.size), desgaste: DESGASTE_CARRO });
+    }
+  }
+  return [...vistos.values()].sort((a, b) => a.data.localeCompare(b.data));
+})();
+
+// G2: até novembro a contadora já emitiu tudo (com número); dezembro está na fila.
+export const emissoes: EmissaoNF[] = (() => {
+  const lista: EmissaoNF[] = [];
+  let numero = 1180;
+  const origens = [
+    ...vendas.filter((v) => v.documento !== "sem_nota").map((v) => ({ origem: "venda" as const, id: v.id, data: v.data })),
+    ...pagamentos.filter((p) => p.documento && p.documento !== "sem_nota").map((p) => ({ origem: "pagamento" as const, id: p.id, data: p.data })),
+  ].sort((a, b) => a.data.localeCompare(b.data));
+  for (const o of origens) {
+    if (o.data >= "2026-12-01") continue;
+    numero += 1;
+    lista.push({
+      id: `nf-${o.id}`,
+      origem: o.origem,
+      origemId: o.id,
+      status: "emitida",
+      numero: String(numero).padStart(6, "0"),
+      data: somarDias(o.data, 2),
+    });
+  }
+  return lista;
+})();
+
+// I3: dados fictícios da empresa e do contador (preencher com os reais).
+export const configuracao: Configuracao = {
+  empresa: { nome: "Rekicola", cnpj: "00.000.000/0000-00", whatsapp: "47999990001" },
+  contador: { nome: "Contadora", whatsapp: "47999990003" },
+  convites: [],
+  inicio: { clientes: true, produtos: true, estoque: false },
 };

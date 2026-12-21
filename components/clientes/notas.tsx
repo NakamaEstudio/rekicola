@@ -11,7 +11,7 @@ import { haQuanto } from "@/lib/domain/datas";
 import { lerValor, moeda } from "@/lib/formato";
 import { AvatarCliente } from "../imagens";
 import { Ir } from "../nav";
-import { Botao, Chip, cx, Selo } from "../ui";
+import { Botao, Chip, cx } from "../ui";
 
 export const ETIQUETA: Record<EtiquetaObservacao, { nome: string; curto: string; icone: LucideIcon }> = {
   produto: { nome: "Ideia de produto", curto: "Produto", icone: Lightbulb },
@@ -24,8 +24,8 @@ export const ETIQUETA: Record<EtiquetaObservacao, { nome: string; curto: string;
 const ESCOLHA: EtiquetaObservacao[] = ["produto", "preco", "geral"];
 
 const DICA: Record<EtiquetaObservacao, string> = {
-  produto: "O que ele pediu e a gente não tem",
-  preco: "Quem vende mais barato e o quê",
+  produto: "O que ele pediu",
+  preco: "Quem vende mais barato",
   geral: "Lembrete para a próxima visita",
   faltou: "",
 };
@@ -135,7 +135,7 @@ export function CartaoNota({
         </span>
         <div className="min-w-0 flex-1">
           <p className={cx("text-base font-semibold text-pretty text-tinta", nota.resolvida && "line-through")}>{nota.texto}</p>
-          <p className="truncate text-sm text-suave">
+          <p className="text-sm text-suave">
             {et.nome} · {haQuanto(nota.data, hoje)}
             {nota.resolvida && " · resolvida"}
           </p>
@@ -155,12 +155,13 @@ export function CartaoNota({
               className="group flex min-w-0 items-center gap-2 text-sm font-semibold text-naval"
             >
               <AvatarCliente cliente={cliente} tamanho={32} />
-              <span className="min-w-0 truncate underline-offset-2 group-hover:underline">
-                {cliente.nome} <span className="font-normal text-suave">· {cliente.cidade}</span>
+              <span className="min-w-0">
+                <span className="line-clamp-2 underline-offset-2 group-hover:underline">{cliente.nome}</span>
+                <span className="block text-xs font-normal text-suave">{cliente.cidade}</span>
               </span>
             </Ir>
           ) : (
-            <Selo tom={nota.etiqueta === "produto" ? "naval" : "neutro"}>{et.curto}</Selo>
+            <span />
           )}
           <div className="flex shrink-0 items-center gap-2">
             {acao}

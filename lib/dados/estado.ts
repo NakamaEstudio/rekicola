@@ -1,16 +1,25 @@
 // Estado do protótipo e as ações que o mudam (redutor puro).
 // No Supabase, cada ação vira uma escrita (ou RPC) nas tabelas equivalentes.
+// Regra dos ids: o redutor nunca sorteia. Todo registro que ele cria tem id
+// derivado do que já existe (dia, venda, produto) ou do `idem` da operação,
+// para a mesma ação dar o mesmo resultado aqui, na fila e no servidor.
 import type { CustosDia } from "../domain/rota";
-import * as seed from "./seed";
+import { DESGASTE_CARRO } from "../domain/rota";
 import {
   SEM_CATEGORIA,
   type Cliente,
+  type Configuracao,
+  type Convite,
+  type DiaFechado,
   type DiaRota,
+  type EmissaoNF,
+  type PassoInicio,
   type Fornecedor,
   type MotivoAjuste,
   type MovimentoEstoque,
   type Observacao,
   type PagamentoFiado,
+  type Perfil,
   type Produto,
   type Rota,
   type Venda,
@@ -18,7 +27,7 @@ import {
 import type { DataISO } from "../domain/datas";
 
 /** Sobe quando o formato muda: o aparelho descarta o estado antigo. */
-export const VERSAO = 4;
+export const VERSAO = 5;
 
 export type Estado = {
   versao: typeof VERSAO;
@@ -27,6 +36,8 @@ export type Estado = {
   /** Login simulado (WhatsApp + código). No Supabase vira a sessão. */
   logado: boolean;
   perfilId: string;
+  /** Quem usa o app nesta empresa. */
+  perfis: Perfil[];
   clientes: Cliente[];
   rotas: Rota[];
   produtos: Produto[];
@@ -36,39 +47,25 @@ export type Estado = {
   pagamentos: PagamentoFiado[];
   observacoes: Observacao[];
   movimentos: MovimentoEstoque[];
+  /** G2: o que a contadora já emitiu ou dispensou. */
+  emissoes: EmissaoNF[];
+  /** R49: dias de rota fechados (o de hoje entra quando fecha). */
+  diasFechados: DiaFechado[];
+  /** I3 Ajustes e I2 Primeiros cadastros. */
+  config: Configuracao;
   dia: DiaRota;
   /** R08: simula o aparelho sem sinal e a fila de registros guardados. */
   online: boolean;
   pendentes: number;
 };
 
-export function estadoInicial(): Estado {
-  return structuredClone({
-    versao: VERSAO,
-    fotosDeExemplo: true,
-    logado: false,
-    perfilId: "p-renato",
-    clientes: seed.clientes,
-    rotas: seed.rotas,
-    produtos: seed.produtos,
-    categorias: seed.categorias,
-    fornecedores: seed.fornecedores,
-    vendas: seed.vendas,
-    pagamentos: seed.pagamentos,
-    observacoes: seed.observacoes,
-    movimentos: seed.movimentos,
-    dia: seed.diaDeHoje,
-    online: true,
-    pendentes: 0,
-  });
-}
-
 export type Acao =
   | { tipo: "entrar"; perfilId: string }
   | { tipo: "sair" }
   | { tipo: "perfil"; perfilId: string }
   | { tipo: "sinal"; online: boolean }
-  | { tipo: "restaurar" }
+  /** Só no modo de demonstração: volta aos dados de exemplo. */
+  | { tipo: "restaurar"; estado: Estado }
   | { tipo: "visitado"; visitaId: string }
   | { tipo: "desfazer_visita"; visitaId: string }
   | { tipo: "reordenar"; ids: string[] }
@@ -100,16 +97,45 @@ export type Acao =
       tipo: "ajustar_estoque";
       produtoId: string;
       contado: number;
+      /** Estoque que a tela mostrava: o que vale é a diferença, não o total. */
+      antes: number;
       motivo: MotivoAjuste;
       nota?: string;
       data: DataISO;
     }
   | { tipo: "nova_categoria"; nome: string }
   | { tipo: "excluir_categoria"; nome: string }
-  | { tipo: "novo_fornecedor"; fornecedor: Fornecedor };
+  | { tipo: "novo_fornecedor"; fornecedor: Fornecedor }
+  // NF (G2)
+  | {
+      tipo: "marcar_nf";
+      origem: EmissaoNF["origem"];
+      origemId: string;
+      status: EmissaoNF["status"];
+      numero?: string;
+      documento?: EmissaoNF["documento"];
+      data: DataISO;
+    }
+  | { tipo: "desfazer_nf"; origem: EmissaoNF["origem"]; origemId: string }
+  // Ajustes (I2, I3)
+  | { tipo: "salvar_config"; config: Pick<Configuracao, "empresa" | "contador"> }
+  | { tipo: "convidar"; convite: Convite }
+  | { tipo: "tirar_convite"; id: string }
+  | { tipo: "passo_inicio"; passo: PassoInicio; pronto: boolean }
+  | { tipo: "importar_arquivo"; arquivo: string; data: DataISO };
+
+/**
+ * Envelope de uma ação. O `idem` nasce uma vez, no toque, e acompanha a ação
+ * em toda tentativa de envio: o servidor aplica cada um só uma vez.
+ */
+export type Operacao = { idem: string; acao: Acao };
+
+export function novaOperacao(acao: Acao): Operacao {
+  return { idem: crypto.randomUUID(), acao };
+}
 
 /** Ações que geram registro: sem sinal, vão para a fila (R08). */
-const GRAVAM = new Set<Acao["tipo"]>([
+export const GRAVAM: ReadonlySet<Acao["tipo"]> = new Set<Acao["tipo"]>([
   "visitado",
   "desfazer_visita",
   "reordenar",
@@ -121,6 +147,7 @@ const GRAVAM = new Set<Acao["tipo"]>([
   "observar",
   "resolver_obs",
   "fechar_dia",
+  "reabrir_dia",
   "novo_cliente",
   "editar_cliente",
   "inativar_cliente",
@@ -133,23 +160,27 @@ const GRAVAM = new Set<Acao["tipo"]>([
   "nova_categoria",
   "excluir_categoria",
   "novo_fornecedor",
+  "marcar_nf",
+  "desfazer_nf",
+  "salvar_config",
+  "convidar",
+  "tirar_convite",
+  "passo_inicio",
+  "importar_arquivo",
 ]);
 
-let seq = 0;
+/** Id de um registro novo, criado na tela (uuid inteiro: não colide entre aparelhos). */
 export function novoId(prefixo: string) {
-  seq += 1;
-  const aleatorio =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID().slice(0, 8)
-      : String(seq);
-  return `${prefixo}-${aleatorio}`;
+  return `${prefixo}-${crypto.randomUUID()}`;
 }
+
+const idVisita = (diaId: string, clienteId: string) => `vi-${diaId}-${clienteId}`;
 
 function mudarVisitas(e: Estado, fn: (v: DiaRota["visitas"]) => DiaRota["visitas"]) {
   return { ...e, dia: { ...e.dia, visitas: fn(e.dia.visitas) } };
 }
 
-function aplicar(e: Estado, a: Acao): Estado {
+function aplicar(e: Estado, a: Acao, idem: string): Estado {
   switch (a.tipo) {
     case "entrar":
       return { ...e, logado: true, perfilId: a.perfilId };
@@ -160,7 +191,7 @@ function aplicar(e: Estado, a: Acao): Estado {
     case "sinal":
       return { ...e, online: a.online, pendentes: a.online ? 0 : e.pendentes };
     case "restaurar":
-      return { ...estadoInicial(), logado: e.logado, perfilId: e.perfilId };
+      return { ...a.estado, logado: e.logado, perfilId: e.perfilId };
 
     case "visitado":
       return mudarVisitas(e, (vs) =>
@@ -189,7 +220,7 @@ function aplicar(e: Estado, a: Acao): Estado {
       const ordem = Math.max(0, ...e.dia.visitas.map((v) => v.ordem)) + 1;
       return mudarVisitas(e, (vs) => [
         ...vs,
-        { id: novoId("vi"), clienteId: a.clienteId, ordem, resultado: "a_visitar", foraDaRota: true },
+        { id: idVisita(e.dia.id, a.clienteId), clienteId: a.clienteId, ordem, resultado: "a_visitar", foraDaRota: true },
       ]);
     }
     case "tirar_hoje":
@@ -199,6 +230,7 @@ function aplicar(e: Estado, a: Acao): Estado {
 
     case "salvar_venda": {
       const v = a.venda;
+      if (e.vendas.some((x) => x.id === v.id)) return e;
       // R27: baixa no estoque
       const baixa = new Map<string, number>();
       for (const i of v.itens) {
@@ -210,7 +242,7 @@ function aplicar(e: Estado, a: Acao): Estado {
       const movimentos = [
         ...e.movimentos,
         ...[...baixa].map(([produtoId, qtd]) => ({
-          id: novoId("mv"),
+          id: `mv-${v.id}-${produtoId}-v`,
           produtoId,
           data: v.data,
           tipo: "venda" as const,
@@ -221,8 +253,8 @@ function aplicar(e: Estado, a: Acao): Estado {
       // R16: o que faltou no carro vira observação para a próxima visita
       const observacoes = [
         ...e.observacoes,
-        ...a.faltou.map((texto) => ({
-          id: novoId("o"),
+        ...a.faltou.map((texto, i) => ({
+          id: `o-${v.id}-${i}`,
           clienteId: v.clienteId,
           etiqueta: "faltou" as const,
           texto,
@@ -238,7 +270,7 @@ function aplicar(e: Estado, a: Acao): Estado {
         : [
             ...e.dia.visitas,
             {
-              id: novoId("vi"),
+              id: idVisita(e.dia.id, v.clienteId),
               clienteId: v.clienteId,
               ordem: Math.max(0, ...e.dia.visitas.map((x) => x.ordem)) + 1,
               resultado: "comprou" as const,
@@ -277,7 +309,7 @@ function aplicar(e: Estado, a: Acao): Estado {
         movimentos: [
           ...e.movimentos,
           ...[...volta].map(([produtoId, qtd]) => ({
-            id: novoId("mv"),
+            id: `mv-${v.id}-${produtoId}-c`,
             produtoId,
             data: v.data,
             tipo: "cancelamento" as const,
@@ -294,18 +326,37 @@ function aplicar(e: Estado, a: Acao): Estado {
       };
     }
     case "receber":
+      if (e.pagamentos.some((x) => x.id === a.pagamento.id)) return e;
       return { ...e, pagamentos: [...e.pagamentos, a.pagamento] };
     case "observar":
+      if (e.observacoes.some((x) => x.id === a.observacao.id)) return e;
       return { ...e, observacoes: [...e.observacoes, a.observacao] };
     case "resolver_obs":
       return {
         ...e,
         observacoes: e.observacoes.map((o) => (o.id === a.id ? { ...o, resolvida: true } : o)),
       };
-    case "fechar_dia":
-      return { ...e, dia: { ...e.dia, fechado: true, custos: a.custos } };
+    case "fechar_dia": {
+      // R49: o dia entra no histórico de custos de rota do mês
+      const fechado: DiaFechado = {
+        id: e.dia.id,
+        rotaId: e.dia.rotaId,
+        data: e.dia.data,
+        custos: a.custos,
+        desgaste: DESGASTE_CARRO,
+      };
+      return {
+        ...e,
+        dia: { ...e.dia, fechado: true, custos: a.custos },
+        diasFechados: [...e.diasFechados.filter((d) => d.id !== e.dia.id), fechado],
+      };
+    }
     case "reabrir_dia":
-      return { ...e, dia: { ...e.dia, fechado: false } };
+      return {
+        ...e,
+        dia: { ...e.dia, fechado: false },
+        diasFechados: e.diasFechados.filter((d) => d.id !== e.dia.id),
+      };
 
     case "novo_cliente":
       if (e.clientes.some((c) => c.id === a.cliente.id)) return e;
@@ -357,7 +408,7 @@ function aplicar(e: Estado, a: Acao): Estado {
           ? [
               ...e.movimentos,
               {
-                id: novoId("mv"),
+                id: `mv-${p.id}-inicial`,
                 produtoId: p.id,
                 data: a.data,
                 tipo: "entrada" as const,
@@ -396,7 +447,7 @@ function aplicar(e: Estado, a: Acao): Estado {
         movimentos: [
           ...e.movimentos,
           ...itens.map((i) => ({
-            id: novoId("mv"),
+            id: `mv-${idem}-${i.produtoId}`,
             produtoId: i.produtoId,
             data: a.data,
             tipo: "entrada" as const,
@@ -411,19 +462,20 @@ function aplicar(e: Estado, a: Acao): Estado {
     case "ajustar_estoque": {
       // R48: não é venda e não entra no fechamento; só acerta a contagem
       const p = e.produtos.find((x) => x.id === a.produtoId);
-      if (!p || a.contado < 0 || a.contado === p.estoque) return e;
+      const diferenca = a.contado - a.antes;
+      if (!p || a.contado < 0 || diferenca === 0) return e;
       return {
         ...e,
-        produtos: e.produtos.map((x) => (x.id === p.id ? { ...x, estoque: a.contado } : x)),
+        produtos: e.produtos.map((x) => (x.id === p.id ? { ...x, estoque: x.estoque + diferenca } : x)),
         movimentos: [
           ...e.movimentos,
           {
-            id: novoId("mv"),
+            id: `mv-${idem}-${p.id}`,
             produtoId: p.id,
             data: a.data,
             tipo: "ajuste",
-            qtd: a.contado - p.estoque,
-            antes: p.estoque,
+            qtd: diferenca,
+            antes: a.antes,
             motivo: a.motivo,
             nota: a.nota,
           },
@@ -445,11 +497,49 @@ function aplicar(e: Estado, a: Acao): Estado {
     case "novo_fornecedor":
       if (e.fornecedores.some((f) => f.id === a.fornecedor.id)) return e;
       return { ...e, fornecedores: [...e.fornecedores, a.fornecedor] };
+
+    case "marcar_nf": {
+      // R51: emitida (com número opcional) ou "não precisa de NF"
+      const outras = e.emissoes.filter((x) => !(x.origem === a.origem && x.origemId === a.origemId));
+      const numero = a.numero?.trim() || undefined;
+      return {
+        ...e,
+        emissoes: [
+          ...outras,
+          {
+            id: `nf-${a.origem}-${a.origemId}`,
+            origem: a.origem,
+            origemId: a.origemId,
+            status: a.status,
+            numero: a.status === "emitida" ? numero : undefined,
+            documento: a.status === "emitida" ? a.documento : undefined,
+            data: a.data,
+          },
+        ],
+      };
+    }
+    case "desfazer_nf":
+      return {
+        ...e,
+        emissoes: e.emissoes.filter((x) => !(x.origem === a.origem && x.origemId === a.origemId)),
+      };
+
+    case "salvar_config":
+      return { ...e, config: { ...e.config, ...a.config } };
+    case "convidar":
+      if (e.config.convites.some((c) => c.id === a.convite.id)) return e;
+      return { ...e, config: { ...e.config, convites: [...e.config.convites, a.convite] } };
+    case "tirar_convite":
+      return { ...e, config: { ...e.config, convites: e.config.convites.filter((c) => c.id !== a.id) } };
+    case "passo_inicio":
+      return { ...e, config: { ...e.config, inicio: { ...e.config.inicio, [a.passo]: a.pronto } } };
+    case "importar_arquivo":
+      return { ...e, config: { ...e.config, importacao: { arquivo: a.arquivo, data: a.data } } };
   }
 }
 
-export function redutor(e: Estado, a: Acao): Estado {
-  const novo = aplicar(e, a);
+export function redutor(e: Estado, a: Acao, idem: string): Estado {
+  const novo = aplicar(e, a, idem);
   if (novo !== e && !e.online && GRAVAM.has(a.tipo)) {
     return { ...novo, pendentes: novo.pendentes + 1 };
   }

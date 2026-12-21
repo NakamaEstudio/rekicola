@@ -7,10 +7,10 @@ import { useState } from "react";
 import { novoId } from "@/lib/dados/estado";
 import { useLoja } from "@/lib/dados/loja";
 import { SEM_CATEGORIA, type Produto } from "@/lib/dados/tipos";
-import { MARGEM_PADRAO, precoSugerido } from "@/lib/domain/preco";
-import { lerValor, moeda } from "@/lib/formato";
+import { IMPOSTO_PADRAO, MARGEM_PADRAO, precoSugerido, TAXA_CARTAO_PADRAO } from "@/lib/domain/preco";
+import { lerValor, moeda, pct } from "@/lib/formato";
 import { CampoFoto, FotoProduto } from "../imagens";
-import { Botao, Chip, cx, Rotulo } from "../ui";
+import { Botao, Chip, ComDica, cx, Rotulo } from "../ui";
 import { CAMPO, Campo, lucroUnidade, margemDoPreco, Passo, textoValor } from "./comum";
 
 /** R44: próximo código livre (maior código numérico + 1). */
@@ -76,7 +76,7 @@ export function FormProduto({
   const erros = {
     nome: nome.trim().length < 2 ? "Escreva o nome do produto" : undefined,
     sku: !skuLimpo ? "Escolha um código" : skuRepetido ? `O código ${skuLimpo} já é de outro produto` : undefined,
-    custo: custo <= 0 ? "Quanto você paga" : undefined,
+    custo: custo <= 0 ? "Falta o custo" : undefined,
   };
   const valido = !erros.nome && !erros.sku && !erros.custo;
   const lucro = custo > 0 && preco > 0 ? lucroUnidade(preco, custo) : 0;
@@ -133,7 +133,7 @@ export function FormProduto({
           erro={tentou ? erros.nome : undefined}
         />
         <Campo
-          rotulo="Descrição (entra na busca)"
+          rotulo="Descrição"
           value={descricao}
           onChange={(e) => setDescricao(e.target.value)}
           placeholder="Lata, para fórmica e laminado"
@@ -143,30 +143,50 @@ export function FormProduto({
           valor={foto}
           aoMudar={setFoto}
           previa={<FotoProduto produto={{ sku: sku || "?", nome, foto, categoria }} tamanho={64} />}
-          dica="Ajuda a achar o produto na venda"
         />
-        <Campo
-          rotulo="Código"
-          value={sku}
-          inputMode="text"
-          onChange={(e) => setSku(e.target.value.replace(/\s/g, ""))}
-          erro={erros.sku && (tentou || skuRepetido) ? erros.sku : undefined}
-          dica={<>É o número do caderno: “6x{skuLimpo || "57"}”</>}
-          className="max-w-40"
-        />
+        <ComDica
+          rotulo="Sobre o código"
+          dica={<>É o número do caderno. Na venda, “6x{skuLimpo || "57"}” lança 6 unidades dele.</>}
+        >
+          {(botao) => (
+            <Campo
+              rotulo={
+                <span className="flex items-center gap-1">
+                  Código {botao}
+                </span>
+              }
+              value={sku}
+              inputMode="text"
+              onChange={(e) => setSku(e.target.value.replace(/\s/g, ""))}
+              erro={erros.sku && (tentou || skuRepetido) ? erros.sku : undefined}
+              className="max-w-40"
+            />
+          )}
+        </ComDica>
       </div>
 
       <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <Rotulo>Categoria</Rotulo>
-          <button
-            type="button"
-            onClick={() => setGerenciar((g) => !g)}
-            className="h-10 text-sm font-semibold text-naval underline-offset-2 hover:underline"
-          >
-            {gerenciar ? "Pronto" : "Gerenciar"}
-          </button>
-        </div>
+        <ComDica
+          key={String(gerenciar)}
+          rotulo="Sobre excluir categoria"
+          dica={`Ao excluir uma categoria, os produtos dela vão para “${SEM_CATEGORIA}”.`}
+        >
+          {(botao) => (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1">
+                <Rotulo>Categoria</Rotulo>
+                {gerenciar && botao}
+              </div>
+              <button
+                type="button"
+                onClick={() => setGerenciar((g) => !g)}
+                className="h-10 text-sm font-semibold text-naval underline-offset-2 hover:underline"
+              >
+                {gerenciar ? "Pronto" : "Gerenciar"}
+              </button>
+            </div>
+          )}
+        </ComDica>
         {gerenciar ? (
           <div className="flex flex-col gap-2 rounded-2xl bg-fundo p-4">
             <ul className="flex flex-col gap-2">
@@ -194,7 +214,6 @@ export function FormProduto({
                 );
               })}
             </ul>
-            <p className="text-xs text-suave">Ao excluir, os produtos dela ficam em “{SEM_CATEGORIA}”.</p>
             <form
               className="flex gap-2"
               onSubmit={(e) => {
@@ -279,7 +298,17 @@ export function FormProduto({
       </section>
 
       <section className="flex flex-col gap-4">
-        <Rotulo>Preço</Rotulo>
+        <ComDica
+          rotulo="Como o preço é calculado"
+          dica={`O preço de venda já inclui o imposto da nota (${pct(IMPOSTO_PADRAO)}) e a taxa do cartão (${pct(TAXA_CARTAO_PADRAO)}). O lucro é o que sobra depois disso e do custo.`}
+        >
+          {(botao) => (
+            <div className="flex items-center gap-1">
+              <Rotulo>Preço</Rotulo>
+              {botao}
+            </div>
+          )}
+        </ComDica>
         <div className="grid grid-cols-3 gap-2">
           <Campo
             rotulo="Custo R$"
@@ -308,7 +337,6 @@ export function FormProduto({
           <span className="text-sm text-suave">Lucro por unidade</span>
           <span className={cx("num text-xl", lucro < 0 ? "text-atrasado" : "text-turquesa-700")}>{moeda(lucro)}</span>
         </div>
-        <p className="text-xs text-suave">O preço de venda já inclui imposto da NF (10%) e taxa do cartão (15%).</p>
       </section>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">

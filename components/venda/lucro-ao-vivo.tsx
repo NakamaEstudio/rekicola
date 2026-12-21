@@ -20,7 +20,7 @@ export function LucroAoVivo({ r }: { r: ResumoVenda }) {
     <div>
       <div className="mb-2 flex items-end justify-between">
         <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-suave uppercase">
-          Lucro da venda <EyeOff size={16} aria-label="Só você vê" />
+          Lucro <EyeOff size={16} aria-label="Só você vê" />
         </p>
         <p className={cx("num text-2xl", negativo ? "text-atrasado" : "text-turquesa-700")}>
           {moeda(r.lucro)}

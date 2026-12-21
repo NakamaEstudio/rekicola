@@ -1,6 +1,6 @@
 "use client";
 // A1 Rota do dia (R04, R05, R06, R07). No celular segue o wireframe A1:
-// progresso, atendidos recolhidos, "faltam N" e "Fechar rota do dia".
+// progresso, atendidos recolhidos, "faltam N" e "Fechar o dia".
 // A partir de 768 px vira painel: indicadores, lista e mapa ao lado.
 import {
   AnimatePresence,
@@ -96,7 +96,7 @@ export function TelaRota() {
     </ul>
   );
 
-  const textoFechar = estado.dia.fechado ? "Dia fechado · ver resumo" : "Fechar rota do dia";
+  const textoFechar = estado.dia.fechado ? "Dia fechado · ver resumo" : "Fechar o dia";
   const folhas = (
     <>
       <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
@@ -129,7 +129,7 @@ export function TelaRota() {
             onClick={() => setIncluir(true)}
             className="pressiona flex h-12 items-center justify-center gap-2 rounded-full text-base font-semibold text-naval outline-2 -outline-offset-2 outline-linha outline-dashed hover:bg-white"
           >
-            <Plus size={24} /> Adicionar cliente nesta rota
+            <Plus size={24} /> Incluir cliente
           </button>
         </motion.header>
 
@@ -153,9 +153,8 @@ export function TelaRota() {
           <motion.section {...entrada(1, reduzir)} className="tudo flex flex-col gap-2">
             <h2 className="flex h-6 items-center justify-between gap-4 text-sm">
               <span className="font-semibold text-tinta">
-                Faltam <span className="num">{faltam.length}</span> da rota
+                Faltam <span className="num">{faltam.length}</span>
               </span>
-              {faltam.length > 1 && <span className="truncate text-suave">segure ⠿ e arraste</span>}
             </h2>
             {lista}
           </motion.section>
@@ -186,14 +185,14 @@ export function TelaRota() {
             <>
               <Botao variante="contorno" onClick={() => setIncluir(true)} className="group">
                 <Plus size={24} className="transition-transform duration-300 group-hover:rotate-90" />
-                Cliente só hoje
+                Incluir cliente
               </Botao>
               <Ir
                 href="/fechar"
                 className="group pressiona inline-flex h-12 items-center gap-2 rounded-full bg-white px-4 text-base font-semibold text-naval ring-1 ring-linha ring-inset hover:bg-fundo"
               >
                 <Flag size={24} className="transition-transform duration-300 group-hover:-rotate-12" />
-                {estado.dia.fechado ? "Dia fechado · ver resumo" : "Fechar o dia"}
+                {textoFechar}
               </Ir>
             </>
           }
@@ -219,28 +218,22 @@ export function TelaRota() {
         <Indicador
           rotulo="Fiado a receber"
           valor={<NumeroVivo valor={totalFiadoParadas} formatar={moedaCurta} />}
-          linha={`${fiadoParadas.length} ${fiadoParadas.length === 1 ? "parada" : "paradas"} até o fim do dia`}
+          linha={`em ${fiadoParadas.length} ${fiadoParadas.length === 1 ? "parada" : "paradas"}`}
         />
       </motion.div>
 
       <LayoutGroup id="rota">
         <motion.div {...entrada(2, reduzir)} className="col-span-4 lg:col-span-12 xl:col-span-7">
-          <Painel
-            titulo={`Próximas paradas · ${faltam.length}`}
-            detalhe={faltam.length > 1 ? "Arraste ⠿ para mudar a ordem" : "Última parada do dia"}
-          >
+          <Painel titulo={`Próximas paradas · ${faltam.length}`}>
             {lista}
           </Painel>
         </motion.div>
 
         <aside className="col-span-4 flex flex-col gap-6 lg:col-span-12 lg:grid lg:grid-cols-2 xl:sticky xl:top-[calc(var(--faixa,0px)+32px)] xl:col-span-5 xl:flex xl:self-start">
-          <Painel titulo="Mapa da rota" detalhe={`${feitas.length} de ${visitas.length} paradas feitas`}>
+          <Painel titulo="Mapa da rota">
             <MapaRota itens={itensMapa} className="h-48 rounded-2xl lg:h-72" />
           </Painel>
-          <Painel
-            titulo={`Atendidos · ${feitas.length}`}
-            detalhe={feitas.length ? `${compraram} ${compraram === 1 ? "comprou" : "compraram"} · ${moedaCurta(vendido)}` : "Ninguém ainda"}
-          >
+          <Painel titulo={`Atendidos · ${feitas.length}`} detalhe={feitas.length ? undefined : "Ninguém ainda"}>
             {feitas.length > 0 && atendidos}
           </Painel>
         </aside>
@@ -297,7 +290,7 @@ function IncluirHoje({ aoEscolher }: { aoEscolher: () => void }) {
       </label>
       {lista.length === 0 ? (
         <p className="py-6 text-center text-sm text-suave">
-          Todos os clientes já estão na rota de hoje.
+          {busca.trim() ? "Nada com essa busca" : "Todos já estão na rota"}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">

@@ -131,8 +131,8 @@ function FormCliente({
 
   const whatsDigitos = soDigitos(whats);
   const erros = {
-    nome: nome.trim().length < 2 ? "Escreva o nome ou a razão social" : null,
-    whats: whatsDigitos.length > 0 && whatsDigitos.length < 10 ? "Faltam números (DDD + número)" : null,
+    nome: nome.trim().length < 2 ? "Falta o nome" : null,
+    whats: whatsDigitos.length > 0 && whatsDigitos.length < 10 ? "Falta o DDD ou o número" : null,
     doc: doc && !tipoDocumento(doc) ? "CPF tem 11 números; CNPJ, 14" : null,
   };
   const ok = !erros.nome && !erros.whats && !erros.doc;
@@ -190,11 +190,10 @@ function FormCliente({
           autoFocus={!inicial}
         />
         <CampoFoto
-          rotulo="Foto (opcional)"
+          rotulo="Foto"
           valor={foto}
           aoMudar={setFoto}
           previa={<AvatarCliente cliente={{ id, nome, foto }} tamanho={64} />}
-          dica="Fachada ou quem atende. Sem foto, fica o desenho."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo rotulo="Quem atende" valor={contato} aoMudar={setContato} dica="Nome do contato" />
@@ -284,9 +283,7 @@ function FormCliente({
             {cepCompleto && (
               <p className={cx("flex items-center gap-2 text-sm", cepCidade ? "text-turquesa-700" : "text-suave")}>
                 <MapPin size={16} className="shrink-0" />
-                {cepCidade
-                  ? `${cepCidade.nome} · ${cepCidade.uf}. Complete a rua e o número.`
-                  : "CEP fora das cidades da rota. Digite a cidade abaixo."}
+                {cepCidade ? `${cepCidade.nome} · ${cepCidade.uf}` : "CEP fora das cidades da rota"}
               </p>
             )}
           </div>
@@ -296,7 +293,7 @@ function FormCliente({
           <div className="flex flex-col gap-2">
             <Botao variante="contorno" onClick={ondeEstou} disabled={buscandoPosicao}>
               <LocateFixed size={16} className={buscandoPosicao ? "animate-spin" : undefined} />
-              {buscandoPosicao ? "Procurando…" : posicao ? "Usar a posição de novo" : "Usar minha posição"}
+              {buscandoPosicao ? "Procurando…" : posicao ? "Buscar de novo" : "Usar minha posição"}
             </Botao>
             {posicao && (
               <p className="flex items-center gap-2 text-sm text-turquesa-700">
@@ -328,11 +325,11 @@ function FormCliente({
 
       <div className="flex flex-col gap-4">
         <Campo rotulo="Quem paga" valor={pagamentoCom} aoMudar={setPagamentoCom} dica="Se não for quem atende" />
-        <Campo rotulo="Observação" valor={obs} aoMudar={setObs} dica="Ex.: só recebe à tarde" multilinha />
+        <Campo rotulo="Observação" valor={obs} aoMudar={setObs} dica="Só recebe à tarde" multilinha />
       </div>
 
       <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-col gap-2 bg-white px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[inset_0_1px_0_#E5E8EC]">
-        {tentou && !ok && <p className="text-center text-sm text-atrasado">Confira os campos em vermelho.</p>}
+        {tentou && !ok && <p className="text-center text-sm text-atrasado">Confira os campos em vermelho</p>}
         <div className="flex gap-2">
         {inicial ? (
           <Botao type="submit" tamanho="g" className="flex-1">
