@@ -19,9 +19,9 @@ import { useLoja } from "@/lib/dados/loja";
 import type { Configuracao, Papel } from "@/lib/dados/tipos";
 import { diaMes, somarDias, vencimentoPadrao } from "@/lib/domain/datas";
 import { mascaraDocumento, mascaraWhatsApp, soDigitos } from "@/lib/domain/enderecos";
-import { IMPOSTO_PADRAO, MARGEM_PADRAO, TAXA_CARTAO_PADRAO } from "@/lib/domain/preco";
+import { IMPOSTO_PADRAO, MARGEM_PADRAO } from "@/lib/domain/preco";
 import { DESGASTE_CARRO } from "@/lib/domain/rota";
-import { linkWhatsApp, moeda, oi, pct } from "@/lib/formato";
+import { lerValor, linkWhatsApp, moeda, oi, pct, pctExato } from "@/lib/formato";
 import { CabecalhoPagina, Ladrilho } from "../ds";
 import { MENU, usePerfil } from "../moldura";
 import { Ir } from "../nav";
@@ -227,23 +227,66 @@ function CartaoVencimento() {
 // ——— 2. Contas da venda (de onde vêm os números) ———
 
 function CartaoContas() {
+  const { estado, agir } = useLoja();
+  const { taxa } = estado.config;
+  // null = lendo; texto = editando a taxa
+  const [texto, setTexto] = useState<string | null>(null);
+  const nova = texto?.trim() ? lerValor(texto) / 100 : NaN;
+  const erro = !(nova >= 0 && nova < 1) ? "De 0 a 99,99" : null;
+
   const contas = [
+    { rotulo: "Taxa do cartão e boleto", valor: pctExato(taxa), linha: "somada ao total" },
+    { rotulo: "Imposto da nota", valor: pct(IMPOSTO_PADRAO), linha: "com NF ou cupom" },
     { rotulo: "Margem padrão", valor: pct(MARGEM_PADRAO), linha: "sobre o custo" },
-    { rotulo: "Imposto da NF", valor: pct(IMPOSTO_PADRAO), linha: "quando tem nota" },
-    { rotulo: "Taxa do cartão", valor: pct(TAXA_CARTAO_PADRAO), linha: "" },
     { rotulo: "Desgaste do carro", valor: moeda(DESGASTE_CARRO).replace(",00", ""), linha: "por dia de rota" },
   ];
   return (
     <Cartao
       titulo="Contas da venda"
-      dica="Preço sugerido: custo + margem, depois imposto e taxa do cartão. Lucro: o que entrou menos taxa, imposto e custo."
+      dica="Cliente paga: produtos − desconto, mais o imposto da nota, mais a taxa. Lucro: produtos − desconto − custo. Mudar a taxa vale para as próximas vendas."
+      acao={
+        texto === null && (
+          <Botao variante="fantasma" tamanho="p" onClick={() => setTexto(pctExato(taxa).replace("%", ""))}>
+            <Pencil size={16} /> Editar taxa
+          </Botao>
+        )
+      }
     >
+      {texto !== null && (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (erro) return;
+            agir({ tipo: "salvar_config", config: { taxa: Math.round(nova * 10000) / 10000 } });
+            setTexto(null);
+          }}
+        >
+          <Campo
+            rotulo="Taxa do cartão e boleto (%)"
+            valor={texto}
+            aoMudar={(t) => setTexto(t.replace(/[^\d,.]/g, ""))}
+            dica="15"
+            modo="decimal"
+            erro={texto ? erro : null}
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <Botao variante="contorno" className="flex-1" onClick={() => setTexto(null)}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" className="flex-1" disabled={Boolean(erro)}>
+              Salvar
+            </Botao>
+          </div>
+        </form>
+      )}
       <dl className="grid grid-cols-2 gap-2">
         {contas.map((c) => (
           <div key={c.rotulo} className="min-w-0 rounded-2xl bg-fundo p-4">
-            <dt className="truncate text-xs text-suave">{c.rotulo}</dt>
+            <dt className="text-xs text-suave">{c.rotulo}</dt>
             <dd className="num truncate text-2xl text-naval">{c.valor}</dd>
-            {c.linha && <dd className="truncate text-xs text-suave">{c.linha}</dd>}
+            <dd className="truncate text-xs text-suave">{c.linha}</dd>
           </div>
         ))}
       </dl>
@@ -667,7 +710,7 @@ function Campo({
   aoMudar: (v: string) => void;
   dica?: string;
   erro?: string | null;
-  modo?: "tel" | "numeric" | "text";
+  modo?: "tel" | "numeric" | "decimal" | "text";
   autoFocus?: boolean;
   className?: string;
 }) {

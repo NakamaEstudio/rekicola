@@ -1,9 +1,8 @@
 "use client";
 // Peças comuns das folhas do estoque (D2, D3, D4): campo com rótulo,
-// passo de quantidade e conversões de preço.
+// passo de quantidade e valor em texto.
 import { Minus, Plus } from "lucide-react";
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
-import { IMPOSTO_PADRAO, TAXA_CARTAO_PADRAO } from "@/lib/domain/preco";
 import { cx } from "../ui";
 
 export const CAMPO =
@@ -78,17 +77,4 @@ export function Passo({
 /** 62 → "62,00" para pôr num campo de valor. */
 export function textoValor(v: number) {
   return v.toFixed(2).replace(".", ",");
-}
-
-const FATOR = (1 + IMPOSTO_PADRAO) * (1 + TAXA_CARTAO_PADRAO);
-
-/** Inverso do precoSugerido (R17): que margem dá este preço com este custo. */
-export function margemDoPreco(preco: number, custo: number) {
-  if (custo <= 0) return 0;
-  return preco / (custo * FATOR) - 1;
-}
-
-/** Lucro de uma unidade, já sem imposto e taxa embutidos no preço. */
-export function lucroUnidade(preco: number, custo: number) {
-  return preco / FATOR - custo;
 }

@@ -19,6 +19,7 @@ import { useState, type ReactNode } from "react";
 import { acharCliente, fiadoDo, fichaDo, situacaoDo, type EventoFicha } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { diaMes, dataCurta, haQuanto, mesAno, somarDias } from "@/lib/domain/datas";
+import { tipoDocumento } from "@/lib/domain/enderecos";
 import { linkMapa, linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
 import { AvatarCliente } from "../imagens";
@@ -70,7 +71,6 @@ function Ficha({ id }: { id: string | null }) {
   const ultimo = ficha.vendas.at(0);
   const atrasado = fiado.status === "atrasado";
   const compraAtrasada = fiado.compras.find((x) => x.vencimento < hoje);
-  const doc = c.documento ? `${c.documento.replace(/\D/g, "").length === 14 ? "CNPJ" : "CPF"} ${c.documento}` : null;
   const mensagemVolta = `${oi(c.contato)} Aqui é o Renato, da Rekicola. Faz tempo que não passo aí${c.cidade ? ` em ${c.cidade}` : ""}. Vou estar na região ${dataCurta(somarDias(hoje, 7))}. Precisa de alguma coisa?`;
 
   const eventos = historicoTodo ? ficha.historico : ficha.historico.slice(0, 10);
@@ -82,7 +82,7 @@ function Ficha({ id }: { id: string | null }) {
           voltar={{ href: "/clientes", rotulo: "Voltar para clientes" }}
           titulo={c.nome}
           inicio={<AvatarCliente cliente={c} tamanho={48} className="hidden sm:block" />}
-          linha={[c.bairro, c.cidade].filter(Boolean).join(", ") + (doc ? ` · ${doc}` : "")}
+          linha={[c.bairro, c.cidade].filter(Boolean).join(", ") + (c.documento ? ` · ${tipoDocumento(c.documento) ?? "CNPJ"} ${c.documento}` : "")}
           acoes={
             <>
               {/* No celular o avatar desce para cá, para o nome não espremer */}
@@ -303,7 +303,7 @@ function Ficha({ id }: { id: string | null }) {
               <Dado rotulo="Quem atende">{c.contato || "—"}</Dado>
               <Dado rotulo="WhatsApp">{c.whatsapp ? formatarFone(c.whatsapp) : "—"}</Dado>
               {c.pagamentoCom && <Dado rotulo="Pagamento com">{c.pagamentoCom}</Dado>}
-              {doc && <Dado rotulo={doc.split(" ")[0]}>{c.documento}</Dado>}
+              {c.documento && <Dado rotulo={tipoDocumento(c.documento) ?? "CNPJ"}>{c.documento}</Dado>}
               <Dado
                 rotulo="Endereço"
                 fim={

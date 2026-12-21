@@ -100,7 +100,7 @@ export function CartaoVisita({
               {c.cidade && `${c.cidade} · `}{ultima ? `pedido ${haDias(ultima, hoje)}` : "nunca comprou"}
             </p>
         </div>
-        {visita.foraDaRota ? (
+        {visita.foraDaRota && (
           <BotaoRedondo
             rotulo="Tirar da rota de hoje"
             cor="solto"
@@ -109,16 +109,15 @@ export function CartaoVisita({
           >
             <X size={24} />
           </BotaoRedondo>
-        ) : (
-          <button
-            type="button"
-            onPointerDown={(e) => controles.start(e)}
-            className="grid size-12 shrink-0 cursor-grab touch-none place-items-center rounded-full text-suave hover:bg-fundo active:cursor-grabbing"
-            aria-label="Arrastar para mudar a ordem"
-          >
-            <GripVertical size={24} />
-          </button>
         )}
+        <button
+          type="button"
+          onPointerDown={(e) => controles.start(e)}
+          className="grid size-12 shrink-0 cursor-grab touch-none place-items-center rounded-full text-suave hover:bg-fundo active:cursor-grabbing"
+          aria-label="Arrastar para mudar a ordem"
+        >
+          <GripVertical size={24} />
+        </button>
       </div>
 
       {/* Débito: o número fala primeiro; a cor só quando atrasado. */}

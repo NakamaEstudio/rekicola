@@ -98,9 +98,9 @@ begin
   when 'salvar_venda' then
     x := a -> 'venda';
     insert into public.vendas (empresa_id, id, cliente_id, data, hora, forma, documento, desconto,
-        imposto_on, taxa_on, total, custo, lucro, vencimento, obs_contadora, ocultar_unitarios, entrega, criado_por)
+        imposto, taxa, total, custo, lucro, vencimento, obs_contadora, ocultar_unitarios, entrega, criado_por)
       values (emp, x ->> 'id', x ->> 'clienteId', (x ->> 'data')::date, x ->> 'hora', x ->> 'forma',
-        x ->> 'documento', x -> 'desconto', (x ->> 'impostoOn')::boolean, (x ->> 'taxaOn')::boolean,
+        x ->> 'documento', x -> 'desconto', (x ->> 'imposto')::numeric, (x ->> 'taxa')::numeric,
         (x ->> 'total')::numeric, (x ->> 'custo')::numeric, (x ->> 'lucro')::numeric,
         (x ->> 'vencimento')::date, x ->> 'obsContadora', (x ->> 'ocultarUnitarios')::boolean, x -> 'entrega', eu)
       on conflict (empresa_id, id) do nothing;
@@ -293,10 +293,18 @@ begin
   -- Ajustes -----------------------------------------------------------------
   when 'salvar_config' then
     x := a -> 'config';
-    update public.empresas set nome = x #>> '{empresa,nome}', cnpj = coalesce(x #>> '{empresa,cnpj}', ''),
-        whatsapp = coalesce(x #>> '{empresa,whatsapp}', ''), contador_nome = coalesce(x #>> '{contador,nome}', ''),
-        contador_whatsapp = coalesce(x #>> '{contador,whatsapp}', '')
-      where id = emp;
+    -- Cada parte vem sozinha: o que não veio fica como está
+    if x ? 'empresa' then
+      update public.empresas set nome = x #>> '{empresa,nome}', cnpj = coalesce(x #>> '{empresa,cnpj}', ''),
+          whatsapp = coalesce(x #>> '{empresa,whatsapp}', '') where id = emp;
+    end if;
+    if x ? 'contador' then
+      update public.empresas set contador_nome = coalesce(x #>> '{contador,nome}', ''),
+          contador_whatsapp = coalesce(x #>> '{contador,whatsapp}', '') where id = emp;
+    end if;
+    if x ? 'taxa' then
+      update public.empresas set taxa = (x ->> 'taxa')::numeric where id = emp;
+    end if;
   when 'convidar' then
     x := a -> 'convite';
     insert into public.convites (empresa_id, id, nome, email, whatsapp, papel, data)
@@ -337,7 +345,7 @@ select jsonb_strip_nulls(jsonb_build_object(
       'categoria', categoria, 'fornecedorId', fornecedor_id, 'custo', custo, 'margem', margem, 'minimo', minimo,
       'estoque', estoque, 'foto', foto) order by criado_em, id), '[]') from public.produtos),
   'vendas', (select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'clienteId', v.cliente_id, 'data', v.data, 'hora', v.hora,
-      'forma', v.forma, 'documento', v.documento, 'desconto', v.desconto, 'impostoOn', v.imposto_on, 'taxaOn', v.taxa_on,
+      'forma', v.forma, 'documento', v.documento, 'desconto', v.desconto, 'imposto', v.imposto, 'taxa', v.taxa,
       'total', v.total, 'custo', v.custo, 'lucro', v.lucro, 'vencimento', v.vencimento, 'status', v.status,
       'motivoCancelamento', v.motivo_cancelamento, 'obsContadora', v.obs_contadora, 'ocultarUnitarios', v.ocultar_unitarios,
       'entrega', v.entrega, 'itens', (select coalesce(jsonb_agg(jsonb_build_object('produtoId', i.produto_id, 'sku', i.sku,
@@ -364,7 +372,7 @@ select jsonb_strip_nulls(jsonb_build_object(
   'config', (select jsonb_build_object(
       'empresa', jsonb_build_object('nome', e.nome, 'cnpj', e.cnpj, 'whatsapp', e.whatsapp),
       'contador', jsonb_build_object('nome', e.contador_nome, 'whatsapp', e.contador_whatsapp),
-      'inicio', e.inicio, 'importacao', e.importacao,
+      'taxa', e.taxa, 'inicio', e.inicio, 'importacao', e.importacao,
       'convites', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nome', c.nome, 'email', c.email,
         'whatsapp', c.whatsapp, 'papel', c.papel, 'data', c.data) order by c.criado_em, c.id), '[]')
         from public.convites c where c.aceito_em is null)) from public.empresas e),

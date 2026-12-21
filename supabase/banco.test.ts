@@ -108,7 +108,7 @@ const venda = (id: string, clienteId: string, extra: Partial<Venda> = {}): Venda
     { produtoId: p1.id, sku: p1.sku, nome: p1.nome, qtd: 1, preco: 90, custo: 62 },
     { produtoId: p2.id, sku: p2.sku, nome: p2.nome, qtd: 4, preco: 5.5, custo: 3.1 },
   ],
-  desconto: { tipo: "pct", valor: 5 }, impostoOn: true, taxaOn: false, total: 310.4, custo: 198.4, lucro: 70.12,
+  desconto: { tipo: "pct", valor: 5 }, imposto: 28.22, taxa: 0, total: 310.4, custo: 198.4, lucro: 70.12,
   vencimento: "2027-01-05", status: "ativa", obsContadora: "CNPJ da obra", ocultarUnitarios: true,
   entrega: { tipo: "ninguem", ondeDeixou: "Galpão" }, ...extra,
 });
@@ -164,6 +164,8 @@ describe("banco do Supabase", () => {
       { tipo: "desfazer_visita", visitaId: vis(c1.id) }, // com venda, não desfaz
       { tipo: "salvar_venda", venda: venda("v-2", c1.id, { forma: "pix_pj", documento: "cupom", vencimento: undefined, desconto: undefined, entrega: undefined }), faltou: [] },
       { tipo: "cancelar_venda", vendaId: "v-2", motivo: "Errei" },
+      { tipo: "salvar_venda", venda: venda("v-4", c1.id, { forma: "boleto", documento: "nf", vencimento: undefined, taxa: 46.56 }), faltou: [] },
+      { tipo: "receber", pagamento: { id: "pg-0", clienteId: c1.id, data: HOJE, valor: 30, forma: "boleto", documento: "nf" } },
       { tipo: "salvar_venda", venda: venda("v-3", demo.clientes.filter((c) => c.ativo).at(-1)!.id), faltou: [] },
       { tipo: "cancelar_venda", vendaId: "v-3", motivo: "Desistiu" },
       { tipo: "cancelar_venda", vendaId: "v-3", motivo: "De novo" },
@@ -193,6 +195,7 @@ describe("banco do Supabase", () => {
       { tipo: "reabrir_dia" },
       { tipo: "fechar_dia", custos: { gasolina: 90, almoco: 30, outros: 0 } },
       { tipo: "salvar_config", config: { empresa: { nome: "Rekicola", cnpj: "1", whatsapp: "2" }, contador: { nome: "Ana", whatsapp: "3" } } },
+      { tipo: "salvar_config", config: { taxa: 0.1275 } },
       { tipo: "convidar", convite: { id: "cv-x", nome: "Ana", email: "ana@example.com", whatsapp: "4", papel: "contadora", data: HOJE } },
       { tipo: "convidar", convite: { id: "cv-y", nome: "Bia", email: "bia@example.com", whatsapp: "", papel: "admin", data: HOJE } },
       { tipo: "tirar_convite", id: "cv-y" },

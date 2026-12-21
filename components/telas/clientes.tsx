@@ -5,6 +5,7 @@ import { ArrowRight, MessageCircle, Plus, Radar } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { contem } from "@/lib/busca";
 import { fiadoDo, situacaoDo, ultimaCompra } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { dataCurta, diaMes, somarDias } from "@/lib/domain/datas";
@@ -55,7 +56,7 @@ export function TelaClientes() {
     inativos: todos.filter((l) => l.inativo),
   };
   const lista = grupos[filtro].filter((l) =>
-    `${l.c.nome} ${l.c.cidade} ${l.c.bairro} ${l.c.contato}`.toLowerCase().includes(busca.toLowerCase()),
+    contem(`${l.c.nome} ${l.c.cidade} ${l.c.bairro} ${l.c.contato}`, busca),
   );
 
   return (

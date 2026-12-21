@@ -5,6 +5,7 @@
 import { ArrowRight, Lightbulb } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
+import { contem, simples } from "@/lib/busca";
 import { useLoja } from "@/lib/dados/loja";
 import type { EtiquetaObservacao, Observacao } from "@/lib/dados/tipos";
 import { moeda } from "@/lib/formato";
@@ -28,13 +29,13 @@ export function TelaRadar() {
   const clientes = new Map(estado.clientes.map((c) => [c.id, c]));
   const visiveis = estado.observacoes.filter((o) => resolvidas || !o.resolvida);
   const conta = (f: Filtro) => visiveis.filter((o) => f === "todas" || o.etiqueta === f).length;
-  const termo = busca.trim().toLowerCase();
+  const termo = busca.trim();
   const lista = visiveis
     .filter((o) => filtro === "todas" || o.etiqueta === filtro)
     .filter((o) => {
       if (!termo) return true;
       const c = clientes.get(o.clienteId);
-      return `${o.texto} ${c?.nome ?? ""} ${c?.cidade ?? ""}`.toLowerCase().includes(termo);
+      return contem(`${o.texto} ${c?.nome ?? ""} ${c?.cidade ?? ""}`, termo);
     })
     .sort((a, b) => Number(a.resolvida ?? false) - Number(b.resolvida ?? false) || b.data.localeCompare(a.data));
 
@@ -57,7 +58,7 @@ export function TelaRadar() {
         <motion.div {...entrada(1, reduzir)} className="tudo grid grid-cols-2 gap-4 xl:grid-cols-4 lg:gap-6">
           <Indicador rotulo="Ideias de produto" valor={ideias.length} linha={`de ${new Set(ideias.map((o) => o.clienteId)).size} clientes`} />
           <Indicador rotulo="Preço ou concorrência" valor={precos.length} linha={`${precos.filter((o) => o.pagaHoje).length} com valor`} />
-          <Indicador alerta={faltou.length > 0} rotulo="Faltou no carro" valor={faltou.length} />
+          <Indicador alerta={faltou.length > 0} rotulo="Faltou no estoque" valor={faltou.length} />
           <Indicador rotulo="Mais de um pediu" valor={grupos.length} />
         </motion.div>
       )}
@@ -166,10 +167,7 @@ const VAZIAS = new Set([
 ]);
 
 function palavras(texto: string) {
-  return texto
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  return simples(texto)
     .split(/[^a-z0-9]+/)
     .filter((p) => p.length > 3 && !VAZIAS.has(p));
 }
@@ -199,7 +197,7 @@ function pedidosRepetidos(ideias: Observacao[]) {
 /** Do texto original, o trecho entre a primeira e a última palavra em comum. */
 function trechoComum(texto: string, comuns: string[]) {
   const tokens = texto.split(/(\s+)/);
-  const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const norm = (t: string) => simples(t).replace(/[^a-z0-9]/g, "");
   const idx = tokens.map((t, i) => (comuns.includes(norm(t)) ? i : -1)).filter((i) => i >= 0);
   if (idx.length === 0) return texto;
   return tokens

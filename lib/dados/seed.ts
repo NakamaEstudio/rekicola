@@ -4,7 +4,7 @@
 import { somarDias, vencimentoPadrao } from "../domain/datas";
 import { DESGASTE_CARRO } from "../domain/rota";
 import { itensDaVenda } from "./fiscal";
-import { calcularVenda, precoSugerido, type FormaPagamento } from "../domain/preco";
+import { calcularVenda, precoSugerido, TAXA_PADRAO, type FormaPagamento } from "../domain/preco";
 import type {
   Cliente,
   Configuracao,
@@ -45,20 +45,20 @@ const cli = (c: Base): Cliente => ({ ativo: true, ...c });
 
 export const clientes: Cliente[] = [
   // Litoral Norte (rota de quinta, a de hoje)
-  cli({ id: "c-costa", nome: "Móveis Costa", contato: "Sérgio", whatsapp: "47991110001", bairro: "Meia Praia", cidade: "Itapema", lat: -27.1075, lng: -48.6012, rotaId: "r-litoral", documento: "14.382.507/0001-21", endereco: { cep: "88220-000", rua: "Av. Nereu Ramos", numero: "4120", uf: "SC", referencia: "Galpão azul ao lado do posto" }, desde: "2024-03-07", pagamentoCom: "Sérgio (dono)" }),
+  cli({ id: "c-costa", nome: "Móveis Costa", contato: "Sérgio", whatsapp: "47991110001", bairro: "Meia Praia", cidade: "Itapema", lat: -27.1097, lng: -48.6111, rotaId: "r-litoral", documento: "14.382.507/0001-21", endereco: { cep: "88220-000", rua: "Av. Nereu Ramos", numero: "4120", uf: "SC", referencia: "Galpão azul ao lado do posto" }, desde: "2024-03-07", pagamentoCom: "Sérgio (dono)" }),
   cli({ id: "c-silva", nome: "Marcenaria Silva", contato: "Joana", whatsapp: "47991110002", bairro: "Centro", cidade: "Itapema", lat: -27.0905, lng: -48.6115, rotaId: "r-litoral", documento: "09.114.226/0001-40", endereco: { cep: "88220-000", rua: "Rua 262", numero: "88", uf: "SC" }, desde: "2023-08-17", obs: "Pede NF em toda compra", pagamentoCom: "Joana (financeiro)" }),
-  cli({ id: "c-oficina", nome: "Oficina do Móvel", contato: "Paulo", whatsapp: "47991110003", bairro: "Morretes", cidade: "Itapema", lat: -27.0742, lng: -48.6258, rotaId: "r-litoral", documento: "31.507.884/0001-02", endereco: { cep: "88220-000", rua: "Rua das Palmeiras", numero: "301", uf: "SC" }, desde: "2025-02-13" }),
-  cli({ id: "c-leal", nome: "Estofados Leal", contato: "Rita", whatsapp: "47991110004", bairro: "Casa Branca", cidade: "Itapema", lat: -27.1198, lng: -48.5935, rotaId: "r-litoral", documento: "128.441.390-07", endereco: { cep: "88220-000", rua: "Rua 600", numero: "45", uf: "SC" }, desde: "2025-05-08" }),
+  cli({ id: "c-oficina", nome: "Oficina do Móvel", contato: "Paulo", whatsapp: "47991110003", bairro: "Morretes", cidade: "Itapema", lat: -27.072, lng: -48.6298, rotaId: "r-litoral", documento: "31.507.884/0001-02", endereco: { cep: "88220-000", rua: "Rua das Palmeiras", numero: "301", uf: "SC" }, desde: "2025-02-13" }),
+  cli({ id: "c-leal", nome: "Estofados Leal", contato: "Rita", whatsapp: "47991110004", bairro: "Casa Branca", cidade: "Itapema", lat: -27.1265, lng: -48.6024, rotaId: "r-litoral", documento: "128.441.390-07", endereco: { cep: "88220-000", rua: "Rua 600", numero: "45", uf: "SC" }, desde: "2025-05-08" }),
   cli({ id: "c-pinho", nome: "Marcenaria Bom Pinho", contato: "Ademir", whatsapp: "47991110005", bairro: "Centro", cidade: "Porto Belo", lat: -27.1578, lng: -48.5531, rotaId: "r-litoral", documento: "22.903.117/0001-66", endereco: { cep: "88210-000", rua: "Rua Governador Celso Ramos", numero: "1290", uf: "SC" }, desde: "2023-05-04", obs: "Paga sempre em dinheiro, no começo do mês" }),
-  cli({ id: "c-marazul", nome: "Planejados Mar Azul", contato: "Fernanda", whatsapp: "47991110006", bairro: "Perequê", cidade: "Porto Belo", lat: -27.1432, lng: -48.5702, rotaId: "r-litoral", documento: "40.218.655/0001-90", endereco: { cep: "88210-000", rua: "Av. Hilário Bitencourt", numero: "77", uf: "SC" }, desde: "2025-09-11" }),
+  cli({ id: "c-marazul", nome: "Planejados Mar Azul", contato: "Fernanda", whatsapp: "47991110006", bairro: "Perequê", cidade: "Porto Belo", lat: -27.1514, lng: -48.5748, rotaId: "r-litoral", documento: "40.218.655/0001-90", endereco: { cep: "88210-000", rua: "Av. Hilário Bitencourt", numero: "77", uf: "SC" }, desde: "2025-09-11" }),
   cli({ id: "c-zimmer", nome: "Móveis Zimmermann", contato: "Otto", whatsapp: "47991110007", bairro: "Alto Perequê", cidade: "Porto Belo", lat: -27.1501, lng: -48.5822, rotaId: "r-litoral", documento: "05.667.120/0001-38", endereco: { cep: "88210-000", rua: "Rua Pedro Dagoberto", numero: "512", uf: "SC" }, desde: "2022-11-24", pagamentoCom: "Bruno (filho)" }),
   cli({ id: "c-vado", nome: "Marcenaria do Vado", contato: "Osvaldo", whatsapp: "47991110008", bairro: "Centro", cidade: "Bombinhas", lat: -27.1388, lng: -48.5164, rotaId: "r-litoral", documento: "17.330.948/0001-15", endereco: { cep: "88215-000", rua: "Av. Baleia Jubarte", numero: "1450", uf: "SC" }, desde: "2024-07-18" }),
-  cli({ id: "c-viva", nome: "Ateliê Madeira Viva", contato: "Lia", whatsapp: "47991110009", bairro: "Zimbros", cidade: "Bombinhas", lat: -27.1931, lng: -48.5262, rotaId: "r-litoral", documento: "201.554.880-31", endereco: { cep: "88215-000", rua: "Rua da Praia de Zimbros", numero: "18", uf: "SC" }, desde: "2026-02-19" }),
+  cli({ id: "c-viva", nome: "Ateliê Madeira Viva", contato: "Lia", whatsapp: "47991110009", bairro: "Zimbros", cidade: "Bombinhas", lat: -27.1816, lng: -48.5209, rotaId: "r-litoral", documento: "201.554.880-31", endereco: { cep: "88215-000", rua: "Rua da Praia de Zimbros", numero: "18", uf: "SC" }, desde: "2026-02-19" }),
   cli({ id: "c-casa", nome: "Casa & Cozinha Planejados", contato: "Márcio", whatsapp: "47991110010", bairro: "Mariscal", cidade: "Bombinhas", lat: -27.1675, lng: -48.5011, rotaId: "r-litoral", documento: "36.804.271/0001-54", endereco: { cep: "88215-000", rua: "Rua Canto Grande", numero: "230", uf: "SC" }, desde: "2025-06-26" }),
   // Tijucas (terça)
   cli({ id: "c-tijucana", nome: "Marcenaria Tijucana", contato: "Valdir", whatsapp: "47991110011", bairro: "Centro", cidade: "Tijucas", lat: -27.2413, lng: -48.6336, rotaId: "r-tijucas", documento: "11.209.633/0001-87", endereco: { cep: "88200-000", rua: "Rua Coronel Büchele", numero: "640", uf: "SC" }, desde: "2024-10-15" }),
   cli({ id: "c-kraus", nome: "Móveis Kraus", contato: "Helga", whatsapp: "47991110012", bairro: "Joaia", cidade: "Tijucas", lat: -27.2318, lng: -48.6402, rotaId: "r-tijucas", documento: "08.471.902/0001-26", endereco: { cep: "88200-000", rua: "Rua Leopoldo Hoffmann", numero: "95", uf: "SC" }, desde: "2023-03-21" }),
-  cli({ id: "c-serra", nome: "Marcenaria Serra Azul", contato: "Jair", whatsapp: "47991110014", bairro: "Universitário", cidade: "Tijucas", lat: -27.247, lng: -48.628, rotaId: "r-tijucas", documento: "27.665.013/0001-49", endereco: { cep: "88200-000", rua: "Rua Florianópolis", numero: "1200", uf: "SC" }, desde: "2025-01-14", ativo: false, inativadoEm: "2026-09-15", obs: "Fechou a marcenaria por uns meses" }),
+  cli({ id: "c-serra", nome: "Marcenaria Serra Azul", contato: "Jair", whatsapp: "47991110014", bairro: "Universitário", cidade: "Tijucas", lat: -27.247, lng: -48.631, rotaId: "r-tijucas", documento: "27.665.013/0001-49", endereco: { cep: "88200-000", rua: "Rua Florianópolis", numero: "1200", uf: "SC" }, desde: "2025-01-14", ativo: false, inativadoEm: "2026-09-15", obs: "Fechou a marcenaria por uns meses" }),
   // Itajaí e BC (todo mês, dia 9)
   cli({ id: "c-rio", nome: "Rio Camboriú Móveis", contato: "Tiago", whatsapp: "47991110013", bairro: "Centro", cidade: "Camboriú", lat: -27.0254, lng: -48.6541, rotaId: "r-itajai", documento: "19.840.552/0001-73", endereco: { cep: "88340-000", rua: "Rua Getúlio Vargas", numero: "310", uf: "SC" }, desde: "2025-11-06" }),
   cli({ id: "c-itaj", nome: "Marcenaria Porto Itajaí", contato: "Rogério", whatsapp: "47991110015", bairro: "Fazenda", cidade: "Itajaí", lat: -26.92, lng: -48.645, rotaId: "r-itajai", documento: "33.012.478/0001-60", endereco: { cep: "88301-000", rua: "Rua Brusque", numero: "2150", uf: "SC" }, desde: "2024-04-09" }),
@@ -159,7 +159,7 @@ function venda(
   documento: DocumentoFiscal,
   itens: ItemVenda[],
 ): Venda {
-  const r = calcularVenda(itens, { impostoOn: true, taxaOn: true, forma });
+  const r = calcularVenda(itens, { forma, documento, taxa: TAXA_PADRAO });
   return {
     id,
     clienteId,
@@ -167,8 +167,8 @@ function venda(
     forma,
     documento,
     itens,
-    impostoOn: true,
-    taxaOn: true,
+    imposto: r.imposto,
+    taxa: r.taxa,
     total: r.total,
     custo: r.custo,
     lucro: r.lucro,
@@ -409,6 +409,7 @@ export const emissoes: EmissaoNF[] = (() => {
 export const configuracao: Configuracao = {
   empresa: { nome: "Rekicola", cnpj: "00.000.000/0000-00", whatsapp: "47999990001" },
   contador: { nome: "Contadora", whatsapp: "47999990003" },
+  taxa: TAXA_PADRAO,
   convites: [],
   inicio: { clientes: true, produtos: true, estoque: false },
 };

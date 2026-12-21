@@ -29,15 +29,18 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 |---|---|
 | `app/` | Rotas do Next (cada página monta uma tela de `components/telas`) |
 | `components/telas/` | Telas: rota, venda, fiado, clientes, ficha do cliente, radar de ideias, estoque, fechar o dia, painel, fechamento, conferir NF, relatórios, ajustes, primeiros cadastros, entrar |
-| `components/venda/` | Recibo, lucro ao vivo e Resumo do total (A2) |
-| `components/fiado/` | Receber (B2) com os produtos que entram na NF, anel do fiado, cobrar |
+| `components/venda/` | Recibo, teclado e Resumo do total (A2) |
+| `components/fiado/` | Receber (B2) com o histórico de compras e os produtos que entram na NF, comprovante, anel do fiado, cobrar |
 | `components/graficos.tsx` | Gráficos em SVG/HTML com motion (barra empilhada, ranking, colunas), paleta validada para daltonismo |
-| `components/clientes/` | Cadastro de cliente (C3) e notas com etiqueta (R43) |
+| `components/clientes/` | Cadastro de cliente (C3), pin no mapa e notas com etiqueta (R43) |
 | `components/estoque/` | Novo produto (D3), dar entrada (D2), ficha do produto com ajuste (D4) |
 | `components/ds.tsx` | Peças do design system: cabeçalho, indicador, painel, linha, busca |
 | `components/ui.tsx` | Botões, chips, selos, folha (bottom sheet), número animado |
+| `components/mapa.tsx` | Mapa que arrasta e dá zoom (rota e cadastro de cliente) |
 | `components/moldura.tsx` | Menu lateral, barra de baixo, faixa de sinal |
 | `lib/domain/` | Regras de negócio puras, com testes |
+| `lib/busca.ts` | Busca sem acento, usada em todas as listas |
+| `lib/endereco-online.ts` | CEP, endereço pela posição e posição pelo endereço |
 | `lib/dados/` | Estado do protótipo e dados de exemplo; `fila.ts` e `fonte.ts` são a base da troca para o Supabase. `fiscal.ts` monta a fila de NF; `relatorios.ts` faz as contas do painel, fechamento e relatórios |
 
 ## Telas por fluxo
@@ -47,7 +50,7 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 | C1 Clientes, C3 Novo cliente | `/clientes` (botão "Novo cliente"; também em Vender → "Cliente novo") |
 | C2 Ficha do cliente | `/clientes/ficha?id=…` (toque no nome na lista, ou "Abrir cliente" no Radar) |
 | C4 Radar de ideias | `/radar` (menu lateral; no celular, pela tela de Clientes) |
-| A2 Resumo do total | `/venda?cliente=…`, embaixo da negociação (taxa → imposto → custo = lucro) |
+| A2 Resumo do total | `/venda?cliente=…`, embaixo do desconto; a conta está em "Preço, imposto, taxa e lucro" |
 | B2 Receber com NF | `/fiado` → Receber; com nota ou cupom aparecem "Quais produtos entram nesta NF?" e a observação para a contadora |
 | D1 Estoque, D2 Dar entrada, D3 Novo produto, D4 Ajustar | `/estoque` (toque no produto abre a ficha com Editar e Ajustar) |
 | E1 Painel do mês | `/painel` (abre aqui no perfil Administrativo) |
@@ -61,11 +64,42 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 
 No celular, Relatórios, Ajustes, Radar e (no Administrativo) Em atraso e Conferir NF ficam no menu do avatar, no topo: a barra de baixo só cabe quatro abas e o Vender.
 
+## Preço, imposto, taxa e lucro
+
+A conta fica em `lib/domain/preco.ts` e cada linha é arredondada em centavos antes da próxima, para dar para refazer na calculadora:
+
+1. Preço do produto = custo × (1 + margem). A margem padrão é 20%.
+2. Produtos = soma de quantidade × preço.
+3. Base = produtos − desconto.
+4. Imposto = base × 10%, só com nota ou cupom. Entra sozinho e o vendedor não tira.
+5. Taxa = (base + imposto) × taxa, só no cartão e no boleto. O valor (15% de início) muda em Ajustes.
+6. **Cliente paga** = base + imposto + taxa.
+7. **Lucro** = base − custo. **Margem** = lucro ÷ custo.
+
+Imposto e taxa são repassados ao cliente, então não mudam o lucro. Exemplo (o mesmo do teste em `lib/domain/domain.test.ts`), 10 unidades de custo R$ 10,00, com nota, no cartão e 10% de desconto:
+
+| Linha | Conta | Valor |
+|---|---|---|
+| Preço | 10,00 × 1,20 | 12,00 |
+| Produtos | 10 × 12,00 | 120,00 |
+| Desconto | 10% de 120,00 | −12,00 |
+| Base | 120,00 − 12,00 | 108,00 |
+| Imposto | 10% de 108,00 | 10,80 |
+| Taxa | 15% de 118,80 | 17,82 |
+| **Cliente paga** | 108,00 + 10,80 + 17,82 | **136,62** |
+| **Lucro** | 108,00 − 100,00 | **8,00** (margem 8%) |
+
+No fiado a venda sai sem nota; a nota sai ao receber. Imposto e taxa ainda **não** são somados no recebimento do fiado: falta decidir com a Rekicola quem paga quando o fiado é quitado com nota, cartão ou boleto.
+
 ### Regra de NF adotada
 
 Entra na fila de Conferir NF toda venda e todo recebimento de fiado marcado como nota fiscal ou cupom, qualquer que seja a forma de pagamento. Um produto nunca vai em duas notas: no recebimento, só aparecem os itens dos pedidos que ainda não foram para nenhuma NF.
 
 O estado salvo no aparelho tem versão (`VERSAO` em `lib/dados/estado.ts`). Quando o formato muda, o aparelho volta aos dados de exemplo e pede o login de novo.
+
+## Serviços de fora
+
+O cadastro de cliente e os mapas consultam serviços públicos, direto do navegador e sem chave: ViaCEP (CEP), Photon (endereço ↔ posição) e os quadrados de mapa do OpenStreetMap. Eles recebem o CEP, o endereço ou a posição, nunca o nome do cliente. Sem internet o app continua funcionando e o endereço é digitado. São serviços gratuitos, sem garantia: antes de ir para produção, vale trocar por um contratado.
 
 ## Design system
 

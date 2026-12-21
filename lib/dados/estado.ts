@@ -27,7 +27,7 @@ import {
 import type { DataISO } from "../domain/datas";
 
 /** Sobe quando o formato muda: o aparelho descarta o estado antigo. */
-export const VERSAO = 5;
+export const VERSAO = 6;
 
 export type Estado = {
   versao: typeof VERSAO;
@@ -118,7 +118,7 @@ export type Acao =
     }
   | { tipo: "desfazer_nf"; origem: EmissaoNF["origem"]; origemId: string }
   // Ajustes (I2, I3)
-  | { tipo: "salvar_config"; config: Pick<Configuracao, "empresa" | "contador"> }
+  | { tipo: "salvar_config"; config: Partial<Pick<Configuracao, "empresa" | "contador" | "taxa">> }
   | { tipo: "convidar"; convite: Convite }
   | { tipo: "tirar_convite"; id: string }
   | { tipo: "passo_inicio"; passo: PassoInicio; pronto: boolean }
@@ -250,7 +250,7 @@ function aplicar(e: Estado, a: Acao, idem: string): Estado {
           vendaId: v.id,
         })),
       ];
-      // R16: o que faltou no carro vira observação para a próxima visita
+      // R16: o que faltou no estoque vira observação para a próxima visita
       const observacoes = [
         ...e.observacoes,
         ...a.faltou.map((texto, i) => ({

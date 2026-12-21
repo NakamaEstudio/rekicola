@@ -86,6 +86,11 @@ export function diaMes(data: DataISO) {
   return `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}`;
 }
 
+/** "17/12/26" */
+export function dataComAno(data: DataISO) {
+  return `${diaMes(data)}/${data.slice(2, 4)}`;
+}
+
 export function nomeDiaSemana(data: DataISO) {
   return SEMANA_LONGA.at(diaDaSemana(data)) ?? "";
 }

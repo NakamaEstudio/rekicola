@@ -14,7 +14,7 @@ import { numeroPedido, valoresDosItens } from "./fiscal";
 export type Periodo = { de: DataISO; ate: DataISO };
 export type Escala = "dia" | "semana" | "mes" | "ano";
 
-export const FORMAS: FormaPagamento[] = ["pix_pj", "pix_pf", "dinheiro", "cheque", "cartao", "fiado"];
+export const FORMAS: FormaPagamento[] = ["pix_pj", "pix_pf", "dinheiro", "cheque", "cartao", "boleto", "fiado"];
 
 function ultimoDiaDoMes(data: DataISO): DataISO {
   return somarDias(somarMeses(`${data.slice(0, 7)}-01`, 1), -1);
@@ -111,7 +111,7 @@ export type ResumoPeriodo = {
   vendas: number;
   pedidos: number;
   custoProdutos: number;
-  /** R20: soma do lucro de cada venda (já sem taxa, imposto e custo). */
+  /** R20: soma do lucro de cada venda (imposto e taxa não entram). */
   lucroVendas: number;
   /** Margem média sobre o custo. */
   margem: number;

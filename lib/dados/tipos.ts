@@ -1,7 +1,7 @@
 // Formato dos dados simulados. Cada tipo vira uma tabela do Supabase
 // (com id uuid e created_at). Ver "Stack e dados" no planejamento.
 import type { DataISO } from "../domain/datas";
-import type { FormaPagamento } from "../domain/preco";
+import type { DocumentoFiscal, FormaPagamento } from "../domain/preco";
 import type { CustosDia, ResultadoVisita } from "../domain/rota";
 
 export type Papel = "dono" | "admin" | "contadora";
@@ -92,8 +92,7 @@ export type DiaRota = {
   visitas: Visita[];
 };
 
-/** R23: o documento que a venda ou o pagamento gera. */
-export type DocumentoFiscal = "sem_nota" | "nf" | "cupom";
+export type { DocumentoFiscal } from "../domain/preco";
 
 export type ItemVenda = {
   produtoId?: string; // vazio = item fora da lista (R14)
@@ -118,9 +117,12 @@ export type Venda = {
   documento: DocumentoFiscal;
   itens: ItemVenda[];
   desconto?: { tipo: "reais" | "pct"; valor: number };
-  impostoOn: boolean;
-  taxaOn: boolean;
-  /** Calculados por calcularVenda no momento em que a venda foi salva. */
+  /**
+   * Calculados por calcularVenda no momento em que a venda foi salva: mudar
+   * a taxa em Ajustes não muda venda antiga.
+   */
+  imposto: number;
+  taxa: number;
   total: number;
   custo: number;
   lucro: number;
@@ -202,6 +204,8 @@ export type PassoInicio = "clientes" | "produtos" | "estoque";
 export type Configuracao = {
   empresa: { nome: string; cnpj: string; whatsapp: string };
   contador: { nome: string; whatsapp: string };
+  /** Taxa somada às vendas no cartão e no boleto (0.15 = 15%). */
+  taxa: number;
   convites: Convite[];
   /** I2: passos marcados como prontos. */
   inicio: Record<PassoInicio, boolean>;

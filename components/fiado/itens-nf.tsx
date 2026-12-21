@@ -67,7 +67,7 @@ export function CaixaItensNF({
           className="px-4 pt-4 pb-2"
         >
           {(botao) => (
-            <p className="flex items-center gap-1 text-sm font-semibold text-tinta">Produtos na NF {botao}</p>
+            <p className="flex items-center gap-1 text-sm font-semibold text-tinta">Quais produtos entram nesta NF? {botao}</p>
           )}
         </ComDica>
         <ul className="divide-y divide-linha">

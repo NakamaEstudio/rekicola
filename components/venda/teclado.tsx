@@ -1,6 +1,6 @@
 "use client";
 // Teclado do caderno (R13): o Renato digita "6x57" e vê produto, preço e
-// estoque antes de confirmar. Se faltar no carro, anota para a próxima (R16).
+// estoque antes de confirmar. Se faltar no estoque, anota para a próxima (R16).
 import { AnimatePresence, motion } from "motion/react";
 import { Delete, Plus, Search } from "lucide-react";
 import { useRef, useState } from "react";
@@ -101,7 +101,7 @@ export function TecladoCaderno({
                     disponivel <= 0 && "text-atrasado",
                   )}
                 >
-                  tem {Math.max(0, disponivel)} no carro
+                  tem {Math.max(0, disponivel)} no estoque
                 </span>
               </p>
               {faltou > 0 && (

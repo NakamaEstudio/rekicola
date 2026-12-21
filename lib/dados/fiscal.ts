@@ -11,8 +11,8 @@
 // - Um item só vai para uma NF: venda fiado que já saiu com NF não oferece
 //   os itens de novo no recebimento, e item escolhido num recebimento sai
 //   da lista dos próximos.
-// - O valor de cada item já vem com o desconto da venda repartido, para a
-//   NF bater com o que o cliente pagou.
+// - O valor de cada item já vem com o desconto, o imposto e a taxa da venda
+//   repartidos, para a NF bater com o que o cliente pagou.
 import { arredondar } from "../domain/preco";
 import type { DataISO } from "../domain/datas";
 import type { FormaPagamento } from "../domain/preco";
@@ -20,7 +20,7 @@ import { alocarFIFO } from "../domain/fiado";
 import type { Estado } from "./estado";
 import type { DocumentoFiscal, EmissaoNF, ItemNF, Venda } from "./tipos";
 
-/** Valor de cada item da venda com o desconto repartido pelo peso do item. */
+/** Valor de cada item com desconto, imposto e taxa repartidos pelo peso do item. */
 export function valoresDosItens(v: Venda): number[] {
   const brutos = v.itens.map((i) => i.qtd * i.preco);
   const subtotal = brutos.reduce((s, x) => s + x, 0);
@@ -138,6 +138,14 @@ function itensJaEmNF(e: Estado) {
     for (const i of p.itensNF ?? []) usados.add(`${i.vendaId}:${i.indice}`);
   }
   return usados;
+}
+
+/** Se a compra saiu com nota: na venda, ou depois, num recebimento do fiado. */
+export function notaDaVenda(e: Estado, v: Venda): "com" | "parte" | "sem" {
+  if (v.documento !== "sem_nota") return "com";
+  const usados = itensJaEmNF(e);
+  const n = v.itens.filter((_, i) => usados.has(`${v.id}:${i}`)).length;
+  return n === 0 ? "sem" : n === v.itens.length ? "com" : "parte";
 }
 
 export type PedidoParaNF = {

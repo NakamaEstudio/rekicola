@@ -1,11 +1,12 @@
 "use client";
-// D1 Estoque (R46): o que tem no carro, com Repor / No limite / OK.
+// D1 Estoque (R46): o que tem no estoque, com Repor / No limite / OK.
 // Daqui saem D2 Dar entrada, D3 Novo produto e a ficha do produto (D4).
 import { PackagePlus, Plus } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useLoja } from "@/lib/dados/loja";
+import { contem } from "@/lib/busca";
 import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
 import { moeda } from "@/lib/formato";
@@ -73,9 +74,7 @@ export function TelaEstoque() {
   const lista = linhas
     .filter((l) => filtro === "todos" || l.st === filtro)
     .filter((l) =>
-      `${l.p.sku} ${l.p.nome} ${l.p.descricao ?? ""} ${l.p.categoria} ${fornecedor(l.p.fornecedorId) ?? ""}`
-        .toLowerCase()
-        .includes(busca.toLowerCase()),
+      contem(`${l.p.sku} ${l.p.nome} ${l.p.descricao ?? ""} ${l.p.categoria} ${fornecedor(l.p.fornecedorId) ?? ""}`, busca),
     )
     .sort((a, b) => a.p.estoque / Math.max(1, a.p.minimo) - b.p.estoque / Math.max(1, b.p.minimo));
 
@@ -83,7 +82,7 @@ export function TelaEstoque() {
     <div className="grade gap-y-6 pt-6 md:pt-8">
       <motion.div {...entrada(0, reduzir)} className="tudo">
         <CabecalhoPagina
-          titulo="Estoque do carro"
+          titulo="Estoque"
           linha={`${linhas.length} produtos · ${linhas.reduce((s, l) => s + l.p.estoque, 0)} unidades`}
           acoes={
             <>

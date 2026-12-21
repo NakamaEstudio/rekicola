@@ -5,7 +5,7 @@ import {
   somarMeses,
   vencimentoPadrao,
 } from "./datas";
-import { calcularVenda, margemItem, precoSugerido } from "./preco";
+import { calcularVenda, margemDoPreco, precoSugerido } from "./preco";
 import { alocarFIFO, situacaoFiado, ultimoZerado } from "./fiado";
 import { situacaoCliente } from "./clientes";
 import { lerEntradaRapida, statusEstoque } from "./estoque";
@@ -26,46 +26,76 @@ describe("datas", () => {
 });
 
 describe("preço e lucro", () => {
-  it("R17: custo + margem, + imposto, + taxa", () => {
-    // 10 × 1,2 × 1,1 × 1,15
-    expect(precoSugerido(10)).toBe(15.18);
-  });
+  const semNada = { forma: "dinheiro", documento: "sem_nota", taxa: 0.15 } as const;
 
-  it("R20/R18: no cartão a taxa sai do lucro", () => {
-    const r = calcularVenda([{ qtd: 1, preco: 115, custo: 50 }], {
-      impostoOn: false,
-      taxaOn: true,
+  // O mesmo exemplo do README: se mudar aqui, mude lá.
+  it("a conta inteira, na ordem da tela", () => {
+    const preco = precoSugerido(10, 0.2);
+    expect(preco).toBe(12);
+    const r = calcularVenda([{ qtd: 10, preco, custo: 10 }], {
       forma: "cartao",
+      documento: "nf",
+      desconto: { tipo: "pct", valor: 10 },
+      taxa: 0.15,
     });
-    expect(r.taxa).toBe(15);
-    expect(r.lucro).toBe(50);
-  });
-
-  it("R18: fora do cartão a taxa vira lucro extra", () => {
-    const r = calcularVenda([{ qtd: 1, preco: 115, custo: 50 }], {
-      impostoOn: false,
-      taxaOn: true,
-      forma: "pix_pf",
+    expect(r).toEqual({
+      produtos: 120,
+      desconto: 12,
+      base: 108,
+      imposto: 10.8, // 108 × 10%
+      taxa: 17.82, // 118,80 × 15%
+      total: 136.62,
+      custo: 100,
+      lucro: 8, // 108 − 100
+      margem: 0.08,
     });
-    expect(r.taxa).toBe(0);
-    expect(r.lucro).toBe(65);
   });
 
-  it("R19: desconto em % e em R$", () => {
-    const base = { impostoOn: false, taxaOn: false, forma: "dinheiro" as const };
-    const itens = [{ qtd: 2, preco: 50, custo: 30 }];
-    expect(
-      calcularVenda(itens, { ...base, desconto: { tipo: "pct", valor: 10 } })
-        .total,
-    ).toBe(90);
-    expect(
-      calcularVenda(itens, { ...base, desconto: { tipo: "reais", valor: 5 } })
-        .total,
-    ).toBe(95);
+  it("imposto e taxa nunca mudam o lucro nem a margem", () => {
+    const itens = [{ qtd: 3, preco: 74.4, custo: 62 }];
+    const formas = ["dinheiro", "pix_pf", "pix_pj", "cheque", "cartao", "boleto", "fiado"] as const;
+    for (const forma of formas)
+      for (const documento of ["sem_nota", "nf", "cupom"] as const) {
+        const r = calcularVenda(itens, { forma, documento, taxa: 0.15 });
+        expect(r.lucro).toBe(37.2);
+        expect(r.margem).toBeCloseTo(0.2, 10);
+        expect(r.total).toBeCloseTo(r.base + r.imposto + r.taxa, 10);
+      }
   });
 
-  it("R15: margem negativa quando o preço fica abaixo do custo", () => {
-    expect(margemItem(10, 12, false, false)).toBeLessThan(0);
+  it("reunião de 18/12: margem de 100% aparece como 100%, não 133%", () => {
+    const r = calcularVenda([{ qtd: 1, preco: precoSugerido(10, 1), custo: 10 }], semNada);
+    expect(r.margem).toBe(1);
+  });
+
+  it("R18: a taxa é somada no cartão e no boleto, igual, e em mais nenhuma", () => {
+    const total = (forma: Parameters<typeof calcularVenda>[1]["forma"], taxa = 0.15) =>
+      calcularVenda([{ qtd: 1, preco: 100, custo: 50 }], { forma, documento: "sem_nota", taxa }).total;
+    expect(total("cartao")).toBe(115);
+    expect(total("boleto")).toBe(115);
+    expect(total("boleto", 0.0399)).toBe(103.99);
+    for (const f of ["fiado", "pix_pj", "pix_pf", "dinheiro", "cheque"] as const) expect(total(f)).toBe(100);
+  });
+
+  it("NF e cupom somam o imposto", () => {
+    const itens = [{ qtd: 1, preco: 100, custo: 50 }];
+    expect(calcularVenda(itens, { ...semNada, documento: "nf" }).total).toBe(110);
+    expect(calcularVenda(itens, { ...semNada, documento: "cupom" }).total).toBe(110);
+  });
+
+  it("R19: desconto em % e em R$, sem passar do valor dos produtos", () => {
+    const total = (tipo: "pct" | "reais", valor: number) =>
+      calcularVenda([{ qtd: 2, preco: 50, custo: 30 }], { ...semNada, desconto: { tipo, valor } }).total;
+    expect(total("pct", 10)).toBe(90);
+    expect(total("reais", 10)).toBe(90);
+    expect(total("reais", 5)).toBe(95);
+    expect(total("reais", 500)).toBe(0);
+  });
+
+  it("R15: margem do preço é o inverso do preço sugerido, e fica negativa abaixo do custo", () => {
+    expect(margemDoPreco(12, 10)).toBeCloseTo(0.2, 10);
+    expect(margemDoPreco(10, 12)).toBeLessThan(0);
+    expect(margemDoPreco(10, 0)).toBe(0);
   });
 });
 

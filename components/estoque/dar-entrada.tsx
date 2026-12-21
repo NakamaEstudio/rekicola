@@ -4,6 +4,7 @@
 import { Plus, Search, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
+import { contem } from "@/lib/busca";
 import { useLoja } from "@/lib/dados/loja";
 import { lerEntradaRapida, statusEstoque } from "@/lib/domain/estoque";
 import { lerValor, moeda } from "@/lib/formato";
@@ -30,13 +31,14 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
 
   const rapida = lerEntradaRapida(busca);
   const daRapida = rapida ? estado.produtos.find((p) => p.sku.toUpperCase() === rapida.codigo) : undefined;
-  const q = busca.trim().toLowerCase();
-  const achados =
+  const q = busca.trim();
+  const casam =
     q && !rapida
       ? estado.produtos
-          .filter((p) => !naLista.has(p.id) && `${p.sku} ${p.nome} ${p.descricao ?? ""} ${p.categoria}`.toLowerCase().includes(q))
-          .slice(0, 6)
+          .filter((p) => contem(`${p.sku} ${p.nome} ${p.descricao ?? ""}`, q))
       : [];
+  // Quem já está na compra não aparece de novo
+  const achados = casam.filter((p) => !naLista.has(p.id)).slice(0, 6);
 
   function adicionar(produtoId: string, qtd: number) {
     const p = produto(produtoId);
@@ -99,6 +101,16 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
             aria-label="Buscar produto para dar entrada"
             className="w-full min-w-0 bg-transparent outline-none"
           />
+          {q && (
+            <button
+              type="button"
+              aria-label="Limpar a busca"
+              onClick={() => setBusca("")}
+              className="pressiona -mr-2 grid size-8 shrink-0 place-items-center rounded-full text-suave hover:bg-fundo"
+            >
+              <X size={16} />
+            </button>
+          )}
         </form>
         {rapida && (
           <button
@@ -142,11 +154,12 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
           </ul>
         )}
         {q && !rapida && achados.length === 0 && (
-          <p className="px-2 text-sm text-suave">Nada com “{busca.trim()}”</p>
+          <p className="px-2 text-sm text-suave">{casam.length > 0 ? "Já está nesta compra" : `Nada com “${q}”`}</p>
         )}
       </div>
 
-      {estado.fornecedores.length > 0 && (
+      {/* Enquanto procura, só o resultado: a lista da compra volta ao escolher */}
+      {!q && estado.fornecedores.length > 0 && (
         <section className="flex flex-col gap-2">
           <Rotulo>Comprou de</Rotulo>
           <div className="flex flex-wrap gap-2">
@@ -163,7 +176,7 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
         </section>
       )}
 
-      <section className="flex flex-col gap-2">
+      <section className={cx("flex flex-col gap-2", q && "hidden")}>
         <ComDica
           rotulo="Sobre a lista da compra"
           dica={
@@ -257,7 +270,12 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
         </ul>
       </section>
 
-      <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-col gap-2 bg-white px-6 pt-4 pb-6 shadow-[inset_0_1px_0_#E5E8EC]">
+      <div
+        className={cx(
+          "sticky -bottom-6 -mx-6 -mb-6 flex-col gap-2 bg-white px-6 pt-4 pb-6 shadow-[inset_0_1px_0_#E5E8EC]",
+          q ? "hidden" : "flex",
+        )}
+      >
         <div className="flex items-center justify-between text-sm">
           <span className="text-suave">Total da compra</span>
           <span className="num text-lg text-naval">{moeda(total)}</span>

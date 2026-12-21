@@ -46,6 +46,7 @@ import {
 } from "@/lib/dados/relatorios";
 import type { Produto } from "@/lib/dados/tipos";
 import { type DataISO, dataCurta, diaMes, diasEntre, mesAno, somarDias } from "@/lib/domain/datas";
+import { contem } from "@/lib/busca";
 import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
 import { moeda, moedaCurta, NOME_FORMA } from "@/lib/formato";
 import { BarraEmpilhada, COR_FORMA, COR_RECEBIDO, COR_VENDIDO, Colunas, eixoReais, partesPorForma, Ranking } from "../graficos";
@@ -565,9 +566,9 @@ function EscolherCliente({ periodo }: { periodo: ValorPeriodo }) {
   const { de, ate } = periodo.periodo;
   const compraram = useMemo(() => topClientes(estado, { de, ate }), [estado, de, ate]);
   const valorDe = new Map(compraram.map((l) => [l.cliente.id, l]));
-  const termo = busca.trim().toLowerCase();
+  const termo = busca.trim();
   const lista = [...estado.clientes]
-    .filter((c) => !termo || `${c.nome} ${c.cidade} ${c.bairro} ${c.contato}`.toLowerCase().includes(termo))
+    .filter((c) => !termo || contem(`${c.nome} ${c.cidade} ${c.bairro} ${c.contato}`, termo))
     .sort((a, b) => (valorDe.get(b.id)?.valor ?? -1) - (valorDe.get(a.id)?.valor ?? -1) || a.nome.localeCompare(b.nome));
   const visiveis = termo ? lista : lista.slice(0, 30);
 
@@ -907,7 +908,7 @@ function RelEstoque({ periodo }: PropsRel) {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-tinta">{p.nome}</p>
                           <p className="truncate text-sm text-suave">
-                            <span className={cx("num", COR_STATUS[st].texto)}>{p.estoque}</span> no carro · mínimo {p.minimo}
+                            <span className={cx("num", COR_STATUS[st].texto)}>{p.estoque}</span> no estoque · mínimo {p.minimo}
                           </p>
                         </div>
                         <Selo tom={COR_STATUS[st].selo}>{NOME_STATUS[st]}</Selo>
@@ -948,10 +949,10 @@ function RelProduto({ periodo, id }: PropsRel) {
   const reduzir = useReducedMotion();
   const [busca, setBusca] = useState("");
   const produto = estado.produtos.find((p) => p.id === id);
-  const termo = busca.trim().toLowerCase();
+  const termo = busca.trim();
   const achados = termo
     ? estado.produtos
-        .filter((p) => `${p.sku} ${p.nome} ${p.descricao ?? ""} ${p.categoria}`.toLowerCase().includes(termo))
+        .filter((p) => contem(`${p.sku} ${p.nome} ${p.descricao ?? ""} ${p.categoria}`, termo))
         .slice(0, 8)
     : [];
   const escolher = (p: Produto) => {
@@ -989,7 +990,7 @@ function RelProduto({ periodo, id }: PropsRel) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-tinta">{p.nome}</span>
                       <span className="block truncate text-xs text-suave">
-                        Código {p.sku} · {p.estoque} no carro
+                        Código {p.sku} · {p.estoque} no estoque
                       </span>
                     </span>
                   </button>
@@ -1034,7 +1035,7 @@ function EscolherProduto({ periodo, aoEscolher }: { periodo: ValorPeriodo; aoEsc
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-tinta">{p.nome}</span>
                       <span className="block truncate text-sm text-suave">
-                        {qtd ? `${qtd} vendidas · ` : ""}{p.estoque} no carro
+                        {qtd ? `${qtd} vendidas · ` : ""}{p.estoque} no estoque
                       </span>
                     </span>
                     <ArrowRight size={16} className="shrink-0 text-suave" />

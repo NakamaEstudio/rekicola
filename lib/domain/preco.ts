@@ -1,7 +1,21 @@
 // Preço, margem e lucro da venda (R15, R17, R18, R19, R20).
+//
+// A conta, na ordem em que aparece na tela (exemplo no README e no teste):
+//   preço de venda  = custo × (1 + margem)
+//   produtos        = soma de quantidade × preço
+//   base            = produtos − desconto
+//   imposto         = base × imposto%              só com NF ou cupom
+//   taxa            = (base + imposto) × taxa%     só no cartão e no boleto
+//   cliente paga    = base + imposto + taxa
+//   lucro           = base − custo
+//   margem          = lucro ÷ custo
+// Imposto e taxa são somados ao que o cliente paga e saem inteiros: nunca
+// aumentam nem diminuem o lucro. Cada linha é arredondada em centavos antes
+// da próxima, para a conta fechar na calculadora.
 
 export const IMPOSTO_PADRAO = 0.1; // 10% de imposto da NF
-export const TAXA_CARTAO_PADRAO = 0.15; // 15% de taxa da maquininha
+/** Só o valor inicial: a taxa que vale é a de Ajustes (config.taxa). */
+export const TAXA_PADRAO = 0.15;
 export const MARGEM_PADRAO = 0.2; // R44: 20%
 
 export type FormaPagamento =
@@ -10,99 +24,90 @@ export type FormaPagamento =
   | "pix_pf"
   | "dinheiro"
   | "cheque"
-  | "cartao";
+  | "cartao"
+  | "boleto";
+
+/** R23: o documento que a venda ou o pagamento gera. */
+export type DocumentoFiscal = "sem_nota" | "nf" | "cupom";
 
 export function arredondar(valor: number) {
   return Math.round(valor * 100) / 100;
 }
 
-/** R17: custo + margem, depois + imposto, depois + taxa do cartão. */
-export function precoSugerido(
-  custo: number,
-  margem = MARGEM_PADRAO,
-  imposto = IMPOSTO_PADRAO,
-  taxa = TAXA_CARTAO_PADRAO,
+/** R18: cartão e boleto levam a mesma taxa. */
+export const temTaxa = (forma: FormaPagamento) => forma === "cartao" || forma === "boleto";
+
+/** Com NF ou cupom o imposto entra sempre; não há como tirar. */
+export const temImposto = (documento: DocumentoFiscal) => documento !== "sem_nota";
+
+/** R17: custo + margem. Imposto e taxa entram na venda, conforme o pagamento e a nota. */
+export function precoSugerido(custo: number, margem = MARGEM_PADRAO) {
+  return arredondar(custo * (1 + margem));
+}
+
+/** R15: margem sobre o custo que este preço dá (o inverso de precoSugerido). */
+export function margemDoPreco(preco: number, custo: number) {
+  return custo > 0 ? (preco - custo) / custo : 0;
+}
+
+/** O que se soma ao valor da mercadoria: primeiro o imposto, depois a taxa. */
+export function acrescimos(
+  base: number,
+  o: { forma: FormaPagamento; documento: DocumentoFiscal; taxa: number; imposto?: number },
 ) {
-  return arredondar(custo * (1 + margem) * (1 + imposto) * (1 + taxa));
+  const imposto = temImposto(o.documento) ? arredondar(base * (o.imposto ?? IMPOSTO_PADRAO)) : 0;
+  const taxa = temTaxa(o.forma) ? arredondar((base + imposto) * o.taxa) : 0;
+  return { imposto, taxa };
 }
 
 export type ItemCalculo = { qtd: number; preco: number; custo: number };
 
 export type OpcoesVenda = {
-  /** "Tirar imposto" desligado = o preço carrega imposto. */
-  impostoOn: boolean;
-  /** "Tirar taxa" desligado = o preço carrega a taxa do cartão. */
-  taxaOn: boolean;
   forma: FormaPagamento;
+  documento: DocumentoFiscal;
   desconto?: { tipo: "reais" | "pct"; valor: number };
+  /** Taxa do cartão e do boleto (config.taxa): 0.15 = 15%. */
+  taxa: number;
   imposto?: number;
-  taxa?: number;
 };
 
 export type ResumoVenda = {
-  subtotal: number;
+  /** Soma dos itens. */
+  produtos: number;
   desconto: number;
-  total: number;
-  taxa: number;
+  /** Produtos − desconto: é daqui que saem o custo e o lucro. */
+  base: number;
   imposto: number;
+  taxa: number;
+  /** O que o cliente paga. */
+  total: number;
   custo: number;
   lucro: number;
   /** Margem final sobre o custo (R20). */
   margem: number;
 };
 
-/**
- * R20: lucro = total pago − taxa − imposto − custo.
- * R18: a taxa só sai do dinheiro quando o pagamento é no cartão. Em outra
- * forma, se a taxa ficou no preço, ela vira lucro extra.
- */
-export function calcularVenda(
-  itens: ItemCalculo[],
-  opcoes: OpcoesVenda,
-): ResumoVenda {
-  const impostoPct = opcoes.imposto ?? IMPOSTO_PADRAO;
-  const taxaPct = opcoes.taxa ?? TAXA_CARTAO_PADRAO;
+export function calcularVenda(itens: ItemCalculo[], opcoes: OpcoesVenda): ResumoVenda {
+  const produtos = arredondar(itens.reduce((s, i) => s + i.qtd * i.preco, 0));
+  const custo = arredondar(itens.reduce((s, i) => s + i.qtd * i.custo, 0));
 
-  const subtotal = itens.reduce((s, i) => s + i.qtd * i.preco, 0);
-  const custo = itens.reduce((s, i) => s + i.qtd * i.custo, 0);
+  const d = opcoes.desconto;
+  const pedido = !d || d.valor <= 0 ? 0 : d.tipo === "pct" ? (produtos * d.valor) / 100 : d.valor;
+  const desconto = arredondar(Math.min(pedido, produtos));
 
-  let desconto = 0;
-  if (opcoes.desconto && opcoes.desconto.valor > 0) {
-    desconto =
-      opcoes.desconto.tipo === "pct"
-        ? (subtotal * opcoes.desconto.valor) / 100
-        : opcoes.desconto.valor;
-  }
-  desconto = Math.min(desconto, subtotal);
-  const total = subtotal - desconto;
-
-  const semTaxa = opcoes.taxaOn ? total / (1 + taxaPct) : total;
-  const taxa = opcoes.taxaOn && opcoes.forma === "cartao" ? total - semTaxa : 0;
-  const imposto = opcoes.impostoOn ? semTaxa - semTaxa / (1 + impostoPct) : 0;
-  const lucro = total - taxa - imposto - custo;
+  const base = arredondar(produtos - desconto);
+  const { imposto, taxa } = acrescimos(base, opcoes);
+  const lucro = arredondar(base - custo);
 
   return {
-    subtotal: arredondar(subtotal),
-    desconto: arredondar(desconto),
-    total: arredondar(total),
-    taxa: arredondar(taxa),
-    imposto: arredondar(imposto),
-    custo: arredondar(custo),
-    lucro: arredondar(lucro),
+    produtos,
+    desconto,
+    base,
+    imposto,
+    taxa,
+    total: arredondar(base + imposto + taxa),
+    custo,
+    lucro,
     margem: custo > 0 ? lucro / custo : 0,
   };
-}
-
-/** R15: margem do item sobre o custo, já sem imposto e taxa embutidos. */
-export function margemItem(
-  preco: number,
-  custo: number,
-  impostoOn = true,
-  taxaOn = true,
-) {
-  if (custo <= 0) return 0;
-  let liquido = preco;
-  if (taxaOn) liquido /= 1 + TAXA_CARTAO_PADRAO;
-  if (impostoOn) liquido /= 1 + IMPOSTO_PADRAO;
-  return (liquido - custo) / custo;
 }

@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, ViewTransition } from "react";
+import { contem } from "@/lib/busca";
 import { cliente, fiadoDo } from "@/lib/dados/consultas";
 import { novoId } from "@/lib/dados/estado";
 import { useLoja } from "@/lib/dados/loja";
@@ -30,19 +31,16 @@ import { diaMes, vencimentoPadrao } from "@/lib/domain/datas";
 import {
   arredondar,
   calcularVenda,
-  IMPOSTO_PADRAO,
-  margemItem,
+  margemDoPreco,
   precoSugerido,
-  TAXA_CARTAO_PADRAO,
   type FormaPagamento,
 } from "@/lib/domain/preco";
-import { lerValor, moeda, NOME_FORMA, pct } from "@/lib/formato";
+import { lerValor, moeda, NOME_FORMA, pct, pctExato } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
 import { AvatarCliente, FotoProduto } from "../imagens";
 import { documentoPadrao, SeletorDocumento } from "../fiado/receber";
 import { PassoEntrega } from "../venda/entrega";
 import { Busca, CabecalhoPagina } from "../ds";
-import { LucroAoVivo } from "../venda/lucro-ao-vivo";
 import { ResumoTotal } from "../venda/resumo-total";
 import { PassoRecibo } from "../venda/recibo";
 import { TecladoCaderno, type Pedido } from "../venda/teclado";
@@ -59,6 +57,9 @@ import {
   RodapeFolha,
 } from "../ui";
 
+/** Preço de tabela: custo + margem. */
+const precoDe = (p: Produto) => precoSugerido(p.custo, p.margem);
+
 type Linha = { chave: string; item: ItemVenda; precoTexto: string };
 
 const FORMAS: FormaPagamento[] = [
@@ -68,6 +69,7 @@ const FORMAS: FormaPagamento[] = [
   "dinheiro",
   "cheque",
   "cartao",
+  "boleto",
 ];
 
 const virgula = (v: number) => v.toFixed(2).replace(".", ",");
@@ -104,7 +106,7 @@ function EscolherCliente() {
     .filter(
       (c) =>
         c.ativo &&
-        `${c.nome} ${c.cidade}`.toLowerCase().includes(busca.toLowerCase()),
+        contem(`${c.nome} ${c.cidade}`, busca),
     );
   return (
     <div className="grade gap-y-6 pt-6 pb-12 md:pt-8">
@@ -173,13 +175,12 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   const { estado, agir, hoje } = useLoja();
   const c = cliente(estado, clienteId);
   const fiado = fiadoDo(estado, clienteId, hoje);
+  const { taxa } = estado.config;
 
   const [etapa, setEtapa] = useState<"itens" | "entrega" | "recibo">("itens");
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [faltou, setFaltou] = useState<string[]>([]);
   const [textoFaltou, setTextoFaltou] = useState("");
-  const [impostoOn, setImpostoOn] = useState(true);
-  const [taxaOn, setTaxaOn] = useState(true);
   const [descTipo, setDescTipo] = useState<"reais" | "pct">("reais");
   const [descTexto, setDescTexto] = useState("");
   const [forma, setForma] = useState<FormaPagamento>("fiado");
@@ -193,7 +194,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
 
   const itens = linhas.map((l) => l.item);
   const desconto = { tipo: descTipo, valor: lerValor(descTexto) };
-  const r = calcularVenda(itens, { impostoOn, taxaOn, forma, desconto });
+  const r = calcularVenda(itens, { forma, documento, desconto, taxa });
   const noCarrinho = new Map<string, number>();
   for (const i of itens)
     if (i.produtoId)
@@ -207,14 +208,6 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     return p ? p.estoque : Infinity;
   }
 
-  /** Preço de tabela já com os ajustes de imposto e taxa da negociação. */
-  function precoAtual(p: Produto) {
-    let v = precoSugerido(p.custo, p.margem);
-    if (!taxaOn) v /= 1 + TAXA_CARTAO_PADRAO;
-    if (!impostoOn) v /= 1 + IMPOSTO_PADRAO;
-    return arredondar(v);
-  }
-
   function adicionar({ produto, qtd, faltou: falta }: Pedido) {
     if (qtd > 0) {
       setLinhas((ls) => {
@@ -226,7 +219,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
               : l,
           );
         }
-        const preco = precoAtual(produto);
+        const preco = precoDe(produto);
         return [
           ...ls,
           {
@@ -251,21 +244,6 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     setLinhas((ls) => ls.map((l) => (l.chave === chave ? fn(l) : l)));
   }
 
-  /** R18: tirar imposto ou taxa tira a parte dele de todos os preços. */
-  function alternar(qual: "imposto" | "taxa") {
-    const pctTaxa = qual === "imposto" ? IMPOSTO_PADRAO : TAXA_CARTAO_PADRAO;
-    const ligado = qual === "imposto" ? impostoOn : taxaOn;
-    const fator = ligado ? 1 / (1 + pctTaxa) : 1 + pctTaxa;
-    setLinhas((ls) =>
-      ls.map((l) => {
-        const preco = arredondar(l.item.preco * fator);
-        return { ...l, precoTexto: virgula(preco), item: { ...l.item, preco } };
-      }),
-    );
-    if (qual === "imposto") setImpostoOn(!ligado);
-    else setTaxaOn(!ligado);
-  }
-
   function escolherForma(f: FormaPagamento) {
     setForma(f);
     setDocumento(documentoPadrao(f));
@@ -281,8 +259,8 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
       documento,
       itens,
       desconto: desconto.valor > 0 ? desconto : undefined,
-      impostoOn,
-      taxaOn,
+      imposto: r.imposto,
+      taxa: r.taxa,
       total: r.total,
       custo: r.custo,
       lucro: r.lucro,
@@ -377,56 +355,10 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     );
   }
 
-  const exigeDoc = documento !== "sem_nota";
+  const comNota = documento !== "sem_nota";
 
   const negociacao = (
     <div className="cartao flex flex-col gap-6 p-4 lg:p-6">
-      <div>
-        <Rotulo className="mb-2">Negociação</Rotulo>
-        <div className="flex flex-wrap gap-2">
-          <Chip ativo={!impostoOn} onClick={() => alternar("imposto")}>
-            {impostoOn ? "Tirar imposto" : "Sem imposto"}
-          </Chip>
-          <Chip ativo={!taxaOn} onClick={() => alternar("taxa")}>
-            {taxaOn ? "Tirar taxa" : "Sem taxa"}
-          </Chip>
-        </div>
-        <div className="mt-4 flex items-center gap-2">
-          <div className="flex h-12 items-center rounded-full bg-white ring-1 ring-linha ring-inset px-2">
-            {(["reais", "pct"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setDescTipo(t)}
-                className={cx(
-                  "relative h-8 w-12 rounded-full text-sm font-semibold transition-colors",
-                  descTipo === t ? "text-naval" : "text-suave",
-                )}
-              >
-                {descTipo === t && (
-                  <motion.span
-                    layoutId="desconto-tipo"
-                    className="absolute inset-0 rounded-full bg-white shadow-cartao"
-                    transition={{ type: "spring", stiffness: 500, damping: 36 }}
-                  />
-                )}
-                <span className="relative">{t === "reais" ? "R$" : "%"}</span>
-              </button>
-            ))}
-          </div>
-          <input
-            value={descTexto}
-            onChange={(e) => setDescTexto(e.target.value)}
-            inputMode="decimal"
-            placeholder="Desconto"
-            aria-label="Desconto"
-            className="num h-12 w-full rounded-full bg-white px-4 text-lg outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
-          />
-        </div>
-      </div>
-
-      <LucroAoVivo r={r} />
-
       <div>
         <Rotulo className="mb-2">Pagamento</Rotulo>
         <div className="flex flex-wrap gap-2">
@@ -451,28 +383,15 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
         )}
       </div>
 
-      {itens.length > 0 && (
-        <ResumoTotal
-          r={r}
-          forma={forma}
-          taxaOn={taxaOn}
-          impostoOn={impostoOn}
-        />
-      )}
-
       <div>
         <Rotulo className="mb-2">Documento</Rotulo>
-        <SeletorDocumento
-          forma={forma}
-          valor={documento}
-          aoMudar={setDocumento}
-        />
-        {exigeDoc && (
+        <SeletorDocumento forma={forma} valor={documento} aoMudar={setDocumento} />
+        {comNota && (
           <input
             value={obsContadora}
             onChange={(e) => setObsContadora(e.target.value)}
-            placeholder="Obs. para a contadora"
-            aria-label="Observação para a contadora (nota fiscal)"
+            placeholder="Observação para a contadora"
+            aria-label="Observação para a contadora"
             className="mt-4 h-12 w-full rounded-2xl bg-white px-4 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
           />
         )}
@@ -486,6 +405,17 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
           Pedido só com o total
         </label>
       </div>
+
+      <CampoDesconto
+        tipo={descTipo}
+        texto={descTexto}
+        aoMudarTipo={setDescTipo}
+        aoMudarTexto={setDescTexto}
+        produtos={r.produtos}
+        desconto={r.desconto}
+      />
+
+      {itens.length > 0 && <ResumoTotal r={r} forma={forma} taxa={taxa} />}
     </div>
   );
 
@@ -493,7 +423,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     <div className="flex items-center gap-4">
       <div className="min-w-0 flex-1">
         <p className="text-xs text-suave">
-          Total{r.desconto > 0 && ` · desconto ${moeda(r.desconto)}`}
+          Cliente paga
           {forma === "fiado" && ` · vence ${diaMes(vencimento)}`}
         </p>
         <NumeroVivo
@@ -551,12 +481,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
             <ul className="flex flex-col gap-2">
               <AnimatePresence initial={false}>
                 {linhas.map((l) => {
-                  const m = margemItem(
-                    l.item.preco,
-                    l.item.custo,
-                    impostoOn,
-                    taxaOn,
-                  );
+                  const m = margemDoPreco(l.item.preco, l.item.custo);
                   return (
                     <motion.li
                       key={l.chave}
@@ -680,7 +605,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
               >
                 {(botao) => (
                   <p className="flex items-center gap-2 text-sm font-semibold text-tinta">
-                    <StickyNote size={16} /> Faltou no carro {botao}
+                    <StickyNote size={16} /> Faltou no estoque {botao}
                   </p>
                 )}
               </ComDica>
@@ -718,7 +643,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
                   value={textoFaltou}
                   onChange={(e) => setTextoFaltou(e.target.value)}
                   placeholder="Anotar item"
-                  aria-label="O que faltou no carro"
+                  aria-label="O que faltou no estoque"
                   className="h-10 w-full rounded-full bg-white px-4 text-base outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa"
                 />
               </form>
@@ -756,7 +681,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
         >
           <BuscaProduto
             produtos={estado.produtos}
-            preco={precoAtual}
+            preco={precoDe}
             aoEscolher={(p) => {
               adicionar({
                 produto: p,
@@ -787,6 +712,69 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   );
 }
 
+/**
+ * R19: desconto em R$ ou em %. A unidade aparece no botão e dentro do campo, e
+ * a linha de baixo diz quanto dá nas duas: na reunião de 18/12 deram R$ 10
+ * achando que eram 10%.
+ */
+function CampoDesconto({
+  tipo,
+  texto,
+  aoMudarTipo,
+  aoMudarTexto,
+  produtos,
+  desconto,
+}: {
+  tipo: "reais" | "pct";
+  texto: string;
+  aoMudarTipo: (t: "reais" | "pct") => void;
+  aoMudarTexto: (t: string) => void;
+  produtos: number;
+  desconto: number;
+}) {
+  return (
+    <div>
+      <Rotulo className="mb-2">Desconto</Rotulo>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de desconto">
+        {(["reais", "pct"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={tipo === t}
+            onClick={() => aoMudarTipo(t)}
+            className={cx(
+              "pressiona flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold ring-inset",
+              tipo === t ? "bg-naval-100 text-naval ring-2 ring-naval" : "bg-white text-suave ring-1 ring-linha hover:bg-fundo",
+            )}
+          >
+            <span className="num text-lg">{t === "reais" ? "R$" : "%"}</span>
+            {t === "reais" ? "Em reais" : "Por cento"}
+          </button>
+        ))}
+      </div>
+      <label className="mt-2 flex h-12 items-center gap-2 rounded-2xl bg-white px-4 ring-1 ring-linha ring-inset focus-within:ring-2 focus-within:ring-turquesa">
+        {tipo === "reais" && <span className="num text-lg text-naval">R$</span>}
+        <input
+          value={texto}
+          onChange={(e) => aoMudarTexto(e.target.value)}
+          inputMode="decimal"
+          placeholder={tipo === "reais" ? "0,00" : "0"}
+          aria-label={tipo === "reais" ? "Desconto em reais" : "Desconto em por cento"}
+          className="num w-full min-w-0 bg-transparent text-lg outline-none"
+        />
+        {tipo === "pct" && <span className="num text-lg text-naval">%</span>}
+      </label>
+      {desconto > 0 && (
+        <p className="mt-2 text-sm text-tinta" aria-live="polite">
+          Tira <b className="num">{moeda(desconto)}</b>, que são{" "}
+          <b className="num">{pctExato(arredondar((desconto / produtos) * 100) / 100)}</b> dos produtos
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** R14: busca por nome ou descrição. */
 function BuscaProduto({
   produtos,
@@ -799,7 +787,7 @@ function BuscaProduto({
 }) {
   const [q, setQ] = useState("");
   const lista = produtos.filter((p) =>
-    `${p.sku} ${p.nome} ${p.categoria}`.toLowerCase().includes(q.toLowerCase()),
+    contem(`${p.sku} ${p.nome} ${p.descricao ?? ""} ${p.categoria}`, q),
   );
   return (
     <div className="flex flex-col gap-4">

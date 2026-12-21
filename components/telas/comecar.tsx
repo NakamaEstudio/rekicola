@@ -55,7 +55,7 @@ export function TelaComecar() {
     {
       passo: "estoque",
       titulo: "Estoque inicial",
-      linha: "Carro e casa",
+      linha: "Tudo o que você tem hoje",
       pronto: "Contado",
       // ?entrada=1 abre o Dar entrada
       href: "/estoque?entrada=1",

@@ -13,7 +13,7 @@ import { precoSugerido } from "@/lib/domain/preco";
 import { moeda, pct } from "@/lib/formato";
 import { FotoProduto } from "../imagens";
 import { Botao, Chip, ComDica, cx, entrada, Rotulo, Selo } from "../ui";
-import { Campo, lucroUnidade, Passo } from "./comum";
+import { Campo, Passo } from "./comum";
 
 export const NOME_MOTIVO: Record<MotivoAjuste, string> = {
   perda: "Perda ou quebra",
@@ -118,9 +118,9 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <Numero rotulo="No carro" valor={String(p.estoque)} linha={`mín. ${p.minimo}`} selo={<Selo tom={st === "repor" ? "atrasado" : st === "ok" ? "ok" : "neutro"}>{NOME_STATUS[st]}</Selo>} alerta={st === "repor"} />
+        <Numero rotulo="No estoque" valor={String(p.estoque)} linha={`mín. ${p.minimo}`} selo={<Selo tom={st === "repor" ? "atrasado" : st === "ok" ? "ok" : "neutro"}>{NOME_STATUS[st]}</Selo>} alerta={st === "repor"} />
         <Numero rotulo="Preço de venda" valor={moeda(preco)} linha={`custo ${moeda(p.custo)}`} />
-        <Numero rotulo="Margem" valor={pct(p.margem)} linha={`lucro ${moeda(lucroUnidade(preco, p.custo))} / un.`} />
+        <Numero rotulo="Margem" valor={pct(p.margem)} linha={`lucro ${moeda(preco - p.custo)} / un.`} />
         <Numero rotulo="Vendido no mês" valor={String(vendidoMes)} />
       </div>
 

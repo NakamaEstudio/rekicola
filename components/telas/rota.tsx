@@ -10,8 +10,9 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { Ir } from "../nav";
-import { Flag, Plus, Search } from "lucide-react";
+import { Flag, Map as IconeMapa, Plus, Search } from "lucide-react";
 import { useState } from "react";
+import { contem } from "@/lib/busca";
 import { cliente, fiadoDo, rotaDoDia, vendasAtivas } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { dataLonga } from "@/lib/domain/datas";
@@ -31,6 +32,7 @@ export function TelaRota() {
   const [ordemArraste, setOrdemArraste] = useState<string[] | null>(null);
   const [receber, setReceber] = useState<string | null>(null);
   const [incluir, setIncluir] = useState(false);
+  const [mapa, setMapa] = useState(false);
   const reduzir = useReducedMotion();
   const celular = useCelular();
 
@@ -103,6 +105,9 @@ export function TelaRota() {
       <Folha aberta={incluir} aoFechar={() => setIncluir(false)} titulo="Cliente só hoje">
         <IncluirHoje aoEscolher={() => setIncluir(false)} />
       </Folha>
+      <Folha aberta={mapa} aoFechar={() => setMapa(false)} titulo="Mapa da rota">
+        <MapaRota itens={itensMapa} className="h-[60dvh] rounded-2xl" />
+      </Folha>
     </>
   );
 
@@ -155,6 +160,13 @@ export function TelaRota() {
               <span className="font-semibold text-tinta">
                 Faltam <span className="num">{faltam.length}</span>
               </span>
+              <button
+                type="button"
+                onClick={() => setMapa(true)}
+                className="pressiona -mr-2 inline-flex h-8 items-center gap-2 rounded-full px-2 font-semibold text-naval hover:bg-white"
+              >
+                <IconeMapa size={16} /> Ver mapa
+              </button>
             </h2>
             {lista}
           </motion.section>
@@ -231,7 +243,7 @@ export function TelaRota() {
 
         <aside className="col-span-4 flex flex-col gap-6 lg:col-span-12 lg:grid lg:grid-cols-2 xl:sticky xl:top-[calc(var(--faixa,0px)+32px)] xl:col-span-5 xl:flex xl:self-start">
           <Painel titulo="Mapa da rota">
-            <MapaRota itens={itensMapa} className="h-48 rounded-2xl lg:h-72" />
+            <MapaRota itens={itensMapa} className="h-72 rounded-2xl lg:h-96" />
           </Painel>
           <Painel titulo={`Atendidos · ${feitas.length}`} detalhe={feitas.length ? undefined : "Ninguém ainda"}>
             {feitas.length > 0 && atendidos}
@@ -274,7 +286,7 @@ function IncluirHoje({ aoEscolher }: { aoEscolher: () => void }) {
     (c) =>
       c.ativo &&
       !naRota.has(c.id) &&
-      `${c.nome} ${c.cidade}`.toLowerCase().includes(busca.toLowerCase()),
+      contem(`${c.nome} ${c.cidade}`, busca),
   );
   return (
     <div className="flex flex-col gap-4">

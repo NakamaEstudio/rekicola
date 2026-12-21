@@ -7,11 +7,14 @@ import { useState } from "react";
 import { novoId } from "@/lib/dados/estado";
 import { useLoja } from "@/lib/dados/loja";
 import { SEM_CATEGORIA, type Produto } from "@/lib/dados/tipos";
-import { IMPOSTO_PADRAO, MARGEM_PADRAO, precoSugerido, TAXA_CARTAO_PADRAO } from "@/lib/domain/preco";
+import { MARGEM_PADRAO, margemDoPreco, precoSugerido } from "@/lib/domain/preco";
 import { lerValor, moeda, pct } from "@/lib/formato";
 import { CampoFoto, FotoProduto } from "../imagens";
 import { Botao, Chip, ComDica, cx, Rotulo } from "../ui";
-import { CAMPO, Campo, lucroUnidade, margemDoPreco, Passo, textoValor } from "./comum";
+import { CAMPO, Campo, Passo, textoValor } from "./comum";
+
+/** 0.581 → "58,1" para o campo de margem. */
+const textoMargem = (m: number) => String(Math.round(m * 1000) / 10).replace(".", ",");
 
 /** R44: próximo código livre (maior código numérico + 1). */
 export function proximoSku(produtos: Produto[]) {
@@ -44,8 +47,12 @@ export function FormProduto({
 
   const margemInicial = atual?.margem ?? MARGEM_PADRAO;
   const [custoTxt, setCustoTxt] = useState(atual ? textoValor(atual.custo) : "");
-  const [margemTxt, setMargemTxt] = useState(String(Math.round(margemInicial * 100)));
+  const [margemTxt, setMargemTxt] = useState(textoMargem(margemInicial));
   const [precoTxt, setPrecoTxt] = useState(atual ? textoValor(precoSugerido(atual.custo, atual.margem)) : "");
+
+  // Preço digitado manda na margem. A tela avisa e deixa voltar: na reunião
+  // de 18/12 a margem virou 100% sem ninguém notar.
+  const [precoDigitado, setPrecoDigitado] = useState(false);
 
   const [gerenciar, setGerenciar] = useState(false);
   const [novaCategoria, setNovaCategoria] = useState("");
@@ -59,16 +66,22 @@ export function FormProduto({
   function mudarCusto(t: string) {
     setCustoTxt(t);
     const c = lerValor(t);
+    if (precoDigitado && preco > 0) {
+      if (c > 0) setMargemTxt(textoMargem(margemDoPreco(preco, c)));
+      return;
+    }
     setPrecoTxt(c > 0 ? textoValor(precoSugerido(c, margem)) : "");
   }
   function mudarMargem(t: string) {
+    setPrecoDigitado(false);
     setMargemTxt(t.replace(/[^\d,.-]/g, ""));
     if (custo > 0) setPrecoTxt(textoValor(precoSugerido(custo, lerValor(t) / 100)));
   }
   function mudarPreco(t: string) {
     setPrecoTxt(t);
     const p = lerValor(t);
-    if (custo > 0 && p > 0) setMargemTxt(String(Math.round(margemDoPreco(p, custo) * 1000) / 10).replace(".", ","));
+    setPrecoDigitado(p > 0);
+    if (custo > 0 && p > 0) setMargemTxt(textoMargem(margemDoPreco(p, custo)));
   }
 
   const skuLimpo = sku.trim().toUpperCase();
@@ -79,7 +92,7 @@ export function FormProduto({
     custo: custo <= 0 ? "Falta o custo" : undefined,
   };
   const valido = !erros.nome && !erros.sku && !erros.custo;
-  const lucro = custo > 0 && preco > 0 ? lucroUnidade(preco, custo) : 0;
+  const lucro = custo > 0 && preco > 0 ? preco - custo : 0;
   const categorias = [...estado.categorias, SEM_CATEGORIA];
 
   function salvar() {
@@ -300,7 +313,7 @@ export function FormProduto({
       <section className="flex flex-col gap-4">
         <ComDica
           rotulo="Como o preço é calculado"
-          dica={`O preço de venda já inclui o imposto da nota (${pct(IMPOSTO_PADRAO)}) e a taxa do cartão (${pct(TAXA_CARTAO_PADRAO)}). O lucro é o que sobra depois disso e do custo.`}
+          dica="Venda = custo + margem. O imposto da nota e a taxa do cartão ou boleto são somados na hora de vender."
         >
           {(botao) => (
             <div className="flex items-center gap-1">
@@ -333,6 +346,16 @@ export function FormProduto({
             onChange={(e) => mudarPreco(e.target.value)}
           />
         </div>
+        {precoDigitado && custo > 0 && Math.abs(margem - margemInicial) > 0.0005 && (
+          <div className="flex items-center justify-between gap-4 rounded-2xl bg-naval-50 py-2 pr-2 pl-4 text-sm text-naval">
+            <span>
+              Com esse preço a margem vira <b className="num">{margemTxt}%</b>
+            </span>
+            <Botao variante="fantasma" tamanho="p" className="shrink-0" onClick={() => mudarMargem(textoMargem(margemInicial))}>
+              Voltar a {pct(margemInicial)}
+            </Botao>
+          </div>
+        )}
         <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-4 ring-1 ring-linha ring-inset">
           <span className="text-sm text-suave">Lucro por unidade</span>
           <span className={cx("num text-xl", lucro < 0 ? "text-atrasado" : "text-turquesa-700")}>{moeda(lucro)}</span>
@@ -341,12 +364,12 @@ export function FormProduto({
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="min-w-0">
-          <span className="mb-2 block text-sm text-suave">Mínimo no carro</span>
+          <span className="mb-2 block text-sm text-suave">Estoque mínimo</span>
           <Passo valor={minimo} aoMudar={setMinimo} rotulo="mínimo" minimo={1} />
         </div>
         {!editando && (
           <div className="min-w-0">
-            <span className="mb-2 block text-sm text-suave">Já tem no carro</span>
+            <span className="mb-2 block text-sm text-suave">Já tem no estoque</span>
             <Passo valor={estoqueInicial} aoMudar={setEstoqueInicial} rotulo="estoque inicial" />
           </div>
         )}

@@ -13,13 +13,15 @@ import type { FormaPagamento } from "@/lib/domain/preco";
 import { NOME_FORMA } from "@/lib/formato";
 import { cx } from "./ui";
 
-/** Paleta categórica validada (slots 1–6 da skill), na ordem de FORMAS. */
+/** Paleta categórica validada (validador da skill), na ordem de FORMAS. */
 export const COR_FORMA: Record<FormaPagamento, string> = {
   pix_pj: "#257de0",
   pix_pf: "#f47230",
   dinheiro: "#00b894",
   cheque: "#f2a600",
   cartao: "#ee7fac",
+  // Violeta mais escuro que o slot 7: passa ao lado do azul do PIX PJ
+  boleto: "#4a3aa7",
   fiado: "#008a17",
 };
 

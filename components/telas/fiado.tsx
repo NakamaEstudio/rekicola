@@ -116,7 +116,10 @@ export function TelaFiado() {
                 >
                   <div className="flex items-start gap-4">
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 font-semibold text-pretty text-tinta">{c.nome}</p>
+                      <p className="line-clamp-2 font-semibold text-pretty text-tinta">
+                        {c.nome}
+                        {c.cidade && <span className="font-normal whitespace-nowrap text-suave"> · {c.cidade}</span>}
+                      </p>
                       {f.vence && (
                         <p className="truncate text-sm text-suave">
                           {atrasado ? "Venceu" : "Vence"} {diaMes(f.vence)}
@@ -205,7 +208,12 @@ export function TelaFiado() {
                     duasLinhas="celular"
                     destaque={c.id === primeiro}
                     inicio={<AnelFiado fiado={f} hoje={hoje} tamanho={48} espessura={6} />}
-                    titulo={c.nome}
+                    titulo={
+                      <>
+                        {c.nome}
+                        {c.cidade && <span className="font-normal whitespace-nowrap text-suave"> · {c.cidade}</span>}
+                      </>
+                    }
                     meta={<TextoDiasSemZerar fiado={f} />}
                     fim={
                       <div className="flex flex-col items-end xl:flex-row xl:items-center xl:gap-4">

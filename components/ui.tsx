@@ -269,7 +269,11 @@ function useLargo() {
   const [largo, setLargo] = useState(() => window.matchMedia(consulta).matches);
   useEffect(() => {
     const m = window.matchMedia(consulta);
-    const ouvir = () => setLargo(m.matches);
+    // A impressão troca a largura da página por um instante. Não é troca de
+    // aparelho: seguir a largura do papel remontaria a tela e perderia a folha.
+    const ouvir = () => {
+      if (!window.matchMedia("print").matches) setLargo(m.matches);
+    };
     m.addEventListener("change", ouvir);
     return () => m.removeEventListener("change", ouvir);
   }, []);

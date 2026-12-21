@@ -16,7 +16,7 @@ import { Botao, Chip, cx } from "../ui";
 export const ETIQUETA: Record<EtiquetaObservacao, { nome: string; curto: string; icone: LucideIcon }> = {
   produto: { nome: "Ideia de produto", curto: "Produto", icone: Lightbulb },
   preco: { nome: "Preço ou concorrência", curto: "Preço", icone: Tag },
-  faltou: { nome: "Faltou no carro", curto: "Faltou", icone: PackageX },
+  faltou: { nome: "Faltou no estoque", curto: "Faltou", icone: PackageX },
   geral: { nome: "Geral", curto: "Geral", icone: StickyNote },
 };
 

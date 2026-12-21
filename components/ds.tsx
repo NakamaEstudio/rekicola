@@ -360,14 +360,15 @@ export function FaixaRolavel({ children, className }: { children: ReactNode; cla
       data-sangria
       style={{ maskImage: mascara, WebkitMaskImage: mascara }}
       onPointerDown={(e) => {
-        if (e.pointerType !== "mouse" || !ref.current) return;
+        // Sem nada para rolar, um tremor do mouse no clique não pode virar arraste
+        if (e.pointerType !== "mouse" || !ref.current || !(lados.esq || lados.dir)) return;
         arraste.current = { x: e.clientX, inicio: ref.current.scrollLeft, moveu: false };
       }}
       onPointerMove={(e) => {
         const a = arraste.current;
         if (!a || !ref.current) return;
         const dx = e.clientX - a.x;
-        if (Math.abs(dx) > 4) a.moveu = true;
+        if (Math.abs(dx) > 10) a.moveu = true;
         if (a.moveu) ref.current.scrollLeft = a.inicio - dx;
       }}
       onPointerUp={() => {

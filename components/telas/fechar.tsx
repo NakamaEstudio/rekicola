@@ -4,13 +4,13 @@
 import { CaminhoSimbolo, SIMBOLO_VIEWBOX } from "../marca";
 import { Ir, mudarEtapa, Tela } from "../nav";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { rotaDoDia, vendasAtivas } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { dataLonga } from "@/lib/domain/datas";
 import { DESGASTE_CARRO, fecharDia } from "@/lib/domain/rota";
-import { lerValor, moeda } from "@/lib/formato";
+import { lerValor, moeda, moedaCurta } from "@/lib/formato";
 import { AvatarRenato } from "../marca";
 import { Botao, CampoValor, ComDica, cx, entrada, NumeroVivo, Rotulo } from "../ui";
 
@@ -109,15 +109,16 @@ export function TelaFechar() {
               <Rotulo>Vendido</Rotulo>
               <NumeroVivo
                 valor={r.vendido}
-                formatar={(v) => moeda(v).replace(/,\d\d$/, "")}
+                formatar={moedaCurta}
                 className="num block text-2xl text-naval"
               />
             </div>
           </motion.div>
 
           {r.faltam > 0 && (
-            <p className="rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-4 text-sm text-tinta">
-              Faltam {r.faltam} {r.faltam === 1 ? "visita" : "visitas"}
+            <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-4 text-sm font-semibold text-tinta ring-1 ring-atrasado/40 ring-inset">
+              <TriangleAlert size={24} className="shrink-0 text-atrasado" />
+              {r.faltam === 1 ? "Falta 1 cliente" : `Faltam ${r.faltam} clientes`} para fechar a rota
             </p>
           )}
 

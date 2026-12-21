@@ -142,6 +142,9 @@
  * Destaque da vez (próxima parada, primeiro da cobrança): em vez de
  * contorno grosso, um brilho turquesa que gira devagar em volta da caixa.
  * ::before = arco nítido na borda; ::after = halo desfocado só por fora.
+ * O halo é pintado só até --halo-luz fora da caixa; o resto do --halo fica
+ * vazio para o desfoque chegar a zero ali dentro. A máscara é aplicada depois
+ * do desfoque e corta o que passar da borda: sem essa folga aparece um contorno.
  * Com "reduzir movimento" o brilho fica parado e uniforme.
  */
 @property --brilho-giro {
@@ -159,6 +162,18 @@
 @utility brilho {
   position: relative;
   --brilho-raio: 16px;
+  &:is(.cartao) {
+    --brilho-raio: var(--radius-cartao);
+  }
+  /* Cabe na margem da página no celular (16 px) e no respiro do painel (24 px) */
+  --halo: 16px;
+  --halo-luz: 3px;
+  --halo-desfoque: 5px;
+  @media (width >= 768px) {
+    --halo: 24px;
+    --halo-luz: 5px;
+    --halo-desfoque: 7px;
+  }
   &::before,
   &::after {
     content: "";
@@ -184,17 +199,22 @@
     border-radius: calc(var(--brilho-raio) + 1px);
   }
   &::after {
-    inset: -12px;
-    padding: 12px;
-    border-radius: calc(var(--brilho-raio) + 12px);
-    filter: blur(8px);
-    opacity: 0.4;
+    /* Por cima dos vizinhos: o cartão de baixo não corta a luz */
+    z-index: 1;
+    inset: calc(var(--halo) * -1);
+    border: calc(var(--halo) - var(--halo-luz)) solid transparent;
+    padding: var(--halo-luz);
+    background-clip: padding-box;
+    border-radius: calc(var(--brilho-raio) + var(--halo));
+    filter: blur(var(--halo-desfoque));
+    opacity: 0.5;
   }
   @media (prefers-reduced-motion: reduce) {
     &::before,
     &::after {
       animation: none;
-      background: rgb(0 188 170 / 0.48);
+      background-image: none;
+      background-color: rgb(0 188 170 / 0.48);
     }
   }
 }
@@ -303,7 +323,20 @@
   }
 }
 
+/* Cópia do documento que está sendo impresso (lib/imprimir.ts) */
+#so-impressao {
+  display: none;
+}
+
 @media print {
+  body:has(> #so-impressao) > *:not(#so-impressao) {
+    display: none !important;
+  }
+  #so-impressao {
+    display: block;
+    max-width: 480px;
+    margin-inline: auto;
+  }
   .nao-imprime {
     display: none !important;
   }

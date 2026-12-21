@@ -1,6 +1,8 @@
 // Endereço do cliente (R37): CEP, "onde estou" e documento.
-// No protótipo o CEP é resolvido por uma tabela das cidades da rota
-// (sem internet); no Supabase isso vira uma consulta de CEP de verdade.
+// A consulta de CEP pela internet está em lib/endereco-online.ts; a tabela
+// daqui responde na hora (e sem sinal) para as cidades das rotas.
+
+import { simples } from "../busca";
 
 export type Cidade = { nome: string; uf: string; lat: number; lng: number; faixas: [number, number][] };
 
@@ -38,8 +40,8 @@ export function cidadePorCep(cep: string): Cidade | undefined {
 }
 
 export function cidadePorNome(nome: string): Cidade | undefined {
-  const alvo = nome.trim().toLowerCase();
-  return CIDADES.find((c) => c.nome.toLowerCase() === alvo);
+  const alvo = simples(nome);
+  return CIDADES.find((c) => simples(c.nome) === alvo);
 }
 
 /** Cidade mais perto de uma posição (para o "onde estou"). */

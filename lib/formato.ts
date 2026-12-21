@@ -1,7 +1,6 @@
 // Formatação em pt-BR. Só roda no navegador (o app é renderizado lá),
 // então não há diferença entre servidor e cliente.
-import type { FormaPagamento } from "./domain/preco";
-import type { DocumentoFiscal } from "./dados/tipos";
+import type { DocumentoFiscal, FormaPagamento } from "./domain/preco";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brlCurto = new Intl.NumberFormat("pt-BR", {
@@ -23,6 +22,11 @@ export function pct(v: number) {
   return `${Math.round(v * 100)}%`;
 }
 
+/** Percentual com até 2 casas, para valor que o usuário digita: 0.1275 → "12,75%". */
+export function pctExato(v: number) {
+  return `${(Math.round(v * 10000) / 100).toLocaleString("pt-BR")}%`;
+}
+
 /** "1.240,50" → 1240.5. Aceita vírgula ou ponto. */
 export function lerValor(texto: string) {
   const limpo = texto.replace(/[^\d,.-]/g, "");
@@ -38,6 +42,7 @@ export const NOME_FORMA: Record<FormaPagamento, string> = {
   dinheiro: "Dinheiro",
   cheque: "Cheque",
   cartao: "Cartão",
+  boleto: "Boleto",
 };
 
 export const NOME_DOCUMENTO: Record<DocumentoFiscal, string> = {

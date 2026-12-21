@@ -8,8 +8,8 @@ import { cliente, fiadoDo, type FiadoCliente } from "@/lib/dados/consultas";
 import { novoId } from "@/lib/dados/estado";
 import { pedidosParaNF, sugerirItensNF } from "@/lib/dados/fiscal";
 import { useLoja } from "@/lib/dados/loja";
-import type { DocumentoFiscal, ItemNF } from "@/lib/dados/tipos";
-import { diaMes, dataCurta, somarDias } from "@/lib/domain/datas";
+import type { DocumentoFiscal, PagamentoFiado } from "@/lib/dados/tipos";
+import { diaMes } from "@/lib/domain/datas";
 import { alocarFIFO } from "@/lib/domain/fiado";
 import type { FormaPagamento } from "@/lib/domain/preco";
 import {
@@ -18,16 +18,17 @@ import {
   moeda,
   NOME_DOCUMENTO,
   NOME_FORMA,
-  oi,
 } from "@/lib/formato";
 import { AnelFiado, partesFiado } from "./anel";
+import { Comprovante } from "./comprovante";
+import { HistoricoCompras } from "./historico-compras";
 import { CaixaItensNF, chaveItem } from "./itens-nf";
 import { Botao, CampoValor, CheckDesenhado, Chip, ComDica, cx, Folha, RodapeFolha, Rotulo, Selo } from "../ui";
 
-const FORMAS_RECEBER: FormaPagamento[] = ["dinheiro", "pix_pj", "pix_pf", "cheque", "cartao"];
+const FORMAS_RECEBER: FormaPagamento[] = ["dinheiro", "pix_pj", "pix_pf", "cheque", "cartao", "boleto"];
 
-/** R23: PIX PJ, cheque e cartão pedem NF ou cupom. */
-export const EXIGE_DOCUMENTO: FormaPagamento[] = ["pix_pj", "cheque", "cartao"];
+/** R23: PIX PJ, cheque, cartão e boleto pedem NF ou cupom. */
+export const EXIGE_DOCUMENTO: FormaPagamento[] = ["pix_pj", "cheque", "cartao", "boleto"];
 
 export function documentoPadrao(forma: FormaPagamento): DocumentoFiscal {
   return EXIGE_DOCUMENTO.includes(forma) ? "nf" : "sem_nota";
@@ -43,18 +44,23 @@ export function SeletorDocumento({
   aoMudar: (d: DocumentoFiscal) => void;
 }) {
   const exige = EXIGE_DOCUMENTO.includes(forma);
+  // No fiado a nota só sai depois de receber: é escolhida no recebimento
+  const fiado = forma === "fiado";
   return (
-    <div className="flex flex-wrap gap-2">
-      {(["sem_nota", "nf", "cupom"] as DocumentoFiscal[]).map((d) => (
-        <Chip
-          key={d}
-          ativo={valor === d}
-          disabled={exige && d === "sem_nota"}
-          onClick={() => aoMudar(d)}
-        >
-          {NOME_DOCUMENTO[d]}
-        </Chip>
-      ))}
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {(["sem_nota", "nf", "cupom"] as DocumentoFiscal[]).map((d) => (
+          <Chip
+            key={d}
+            ativo={valor === d}
+            disabled={d === "sem_nota" ? exige : fiado}
+            onClick={() => aoMudar(d)}
+          >
+            {NOME_DOCUMENTO[d]}
+          </Chip>
+        ))}
+      </div>
+      {fiado && <p className="mt-2 text-sm text-suave">No fiado, a nota sai quando o cliente pagar.</p>}
     </div>
   );
 }
@@ -68,19 +74,17 @@ export function TextoDiasSemZerar({ fiado }: { fiado: FiadoCliente }) {
   );
 }
 
-export function linkCobrar(
-  contato: string,
-  whatsapp: string,
-  fiado: FiadoCliente,
-  hoje: string,
-) {
-  const partes = [
-    `${oi(contato)} Aqui é o Renato, da Rekicola.`,
-    `O fiado está em ${moeda(fiado.saldo)}${fiado.status === "atrasado" && fiado.vence ? `, venceu dia ${diaMes(fiado.vence)}` : fiado.vence ? `, vence dia ${diaMes(fiado.vence)}` : ""}.`,
-    fiado.ultimoZerado ? `A última vez que zerou foi em ${diaMes(fiado.ultimoZerado)}.` : "",
-    `Passo aí ${dataCurta(somarDias(hoje, 7))}. Pode ser?`,
-  ];
-  return linkWhatsApp(whatsapp, partes.filter(Boolean).join(" "));
+/**
+ * R33: o texto combinado com o Renato em 18/12, palavra por palavra. Cobra só
+ * o que já venceu; para quem está no prazo, "vence" no lugar de "venceu".
+ */
+export function linkCobrar(nome: string, whatsapp: string, fiado: FiadoCliente, hoje: string) {
+  const atrasado = fiado.status === "atrasado";
+  const valor = atrasado ? partesFiado(fiado, hoje).atrasado : fiado.saldo;
+  return linkWhatsApp(
+    whatsapp,
+    `Oi, ${nome} aqui é a Marester do financeiro da Rekicola, estou passando para lembrar do seu débito no valor de ${moeda(valor)}, que ${atrasado ? "venceu" : "vence"} dia ${diaMes(fiado.vence ?? hoje)}, podemos acertar este valor ? Obrigada, fico no aguardo da sua resposta`,
+  );
 }
 
 export function FolhaReceber({
@@ -104,11 +108,10 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
   const [texto, setTexto] = useState("");
   const [forma, setForma] = useState<FormaPagamento>("dinheiro");
   const [documento, setDocumento] = useState<DocumentoFiscal>("sem_nota");
-  const [nfEmitida, setNfEmitida] = useState(false);
   const [obsContadora, setObsContadora] = useState("");
   // null = segue a sugestão (o que cabe no valor pago) até o Renato mexer.
   const [escolha, setEscolha] = useState<Set<string> | null>(null);
-  const [feito, setFeito] = useState<{ valor: number; antes: FiadoCliente; itensNF?: ItemNF[] } | null>(null);
+  const [feito, setFeito] = useState<{ pagamento: PagamentoFiado; antes: FiadoCliente } | null>(null);
   const reduzir = useReducedMotion();
   // Lido uma vez ao abrir: depois de confirmar, os itens saem da lista.
   const pedidos = useMemo(() => pedidosParaNF(estado, clienteId), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,21 +129,18 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
     const itensNF = comNota
       ? pedidos.flatMap((p) => p.itens).filter((i) => marcados.has(chaveItem(i)))
       : undefined;
-    agir({
-      tipo: "receber",
-      pagamento: {
-        id: novoId("pg"),
-        clienteId,
-        data: hoje,
-        valor,
-        forma,
-        documento,
-        nfJaEmitida: comNota && nfEmitida,
-        itensNF: itensNF?.length ? itensNF : undefined,
-        obsContadora: comNota && obsContadora.trim() ? obsContadora.trim() : undefined,
-      },
-    });
-    setFeito({ valor, antes: fiado, itensNF });
+    const pagamento: PagamentoFiado = {
+      id: novoId("pg"),
+      clienteId,
+      data: hoje,
+      valor,
+      forma,
+      documento,
+      itensNF: itensNF?.length ? itensNF : undefined,
+      obsContadora: comNota && obsContadora.trim() ? obsContadora.trim() : undefined,
+    };
+    agir({ tipo: "receber", pagamento });
+    setFeito({ pagamento, antes: fiado });
   }
 
   return (
@@ -162,8 +162,10 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
         </div>
       </div>
 
+      <HistoricoCompras clienteId={clienteId} />
+
       <div>
-        <CampoValor rotulo="Quanto pagou" valor={texto} aoMudar={setTexto} autoFocus />
+        <CampoValor rotulo="Quanto pagou" valor={texto} aoMudar={setTexto} />
         <div className="mt-2 flex flex-wrap gap-2">
           {[500, 1000].filter((v) => v < fiado.saldo).map((v) => (
             <Chip key={v} onClick={() => setTexto(String(v))}>{moeda(v).replace(",00", "")}</Chip>
@@ -201,7 +203,7 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
 
       <div>
         {EXIGE_DOCUMENTO.includes(forma) ? (
-          <ComDica rotulo="Por que precisa de nota" dica="PIX PJ, cheque e cartão pedem nota ou cupom." className="mb-2">
+          <ComDica rotulo="Por que precisa de nota" dica="PIX PJ, cheque, cartão e boleto pedem nota ou cupom." className="mb-2">
             {(botao) => (
               <Rotulo className="flex items-center gap-1">
                 Documento {botao}
@@ -212,6 +214,11 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
           <Rotulo className="mb-2">Documento</Rotulo>
         )}
         <SeletorDocumento forma={forma} valor={documento} aoMudar={setDocumento} />
+        {documento === "sem_nota" && (
+          <p className="mt-2 text-sm text-suave">
+            Com nota ou cupom, você escolhe os produtos e deixa uma observação para a contadora.
+          </p>
+        )}
         <AnimatePresence initial={false}>
           {documento !== "sem_nota" && (
             <motion.div
@@ -223,15 +230,6 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
               className="overflow-hidden"
             >
               <div className="flex flex-col gap-4 pt-4">
-                <label className="flex items-center gap-2 text-sm text-tinta">
-                  <input
-                    type="checkbox"
-                    checked={nfEmitida}
-                    onChange={(e) => setNfEmitida(e.target.checked)}
-                    className="size-6 accent-turquesa"
-                  />
-                  Nota já emitida
-                </label>
                 <CaixaItensNF
                   pedidos={pedidos}
                   marcados={marcados}
@@ -239,7 +237,7 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
                   valorPago={valor}
                 />
                 <label className="block">
-                  <span className="mb-2 block text-sm text-suave">Obs. para a contadora</span>
+                  <span className="mb-2 block text-sm text-suave">Observação para a contadora</span>
                   <textarea
                     value={obsContadora}
                     onChange={(e) => setObsContadora(e.target.value)}
@@ -265,20 +263,19 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
 
 function Recibo({
   clienteId,
-  valor,
+  pagamento,
   antes,
-  itensNF,
   aoFechar,
 }: {
   clienteId: string;
-  valor: number;
+  pagamento: PagamentoFiado;
   antes: FiadoCliente;
-  itensNF?: ItemNF[];
   aoFechar: () => void;
 }) {
   const { estado, hoje } = useLoja();
   const c = cliente(estado, clienteId);
   const agora = fiadoDo(estado, clienteId, hoje);
+  const { valor, itensNF } = pagamento;
   // R31: mostra como o valor abateu as compras, da mais antiga para a mais nova
   const depois = alocarFIFO(antes.compras.map((x) => ({ ...x, total: x.aberto })), [
     { id: "novo", data: hoje, valor },
@@ -294,31 +291,11 @@ function Recibo({
           {c.nome} ainda deve <span className="num text-tinta">{moeda(agora.saldo)}</span>
         </p>
       )}
-      <ul className="w-full divide-y divide-linha rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 text-left">
-        {depois.map((d, i) => (
-          <motion.li
-            key={d.id}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 + i * 0.12, duration: 0.2 }}
-            className="flex items-center justify-between py-4 text-sm"
-          >
-            <span>Compra {diaMes(d.data)}</span>
-            {d.aberto === 0 ? (
-              <Selo tom="ok">Paga</Selo>
-            ) : d.aberto < d.total ? (
-              <Selo tom="aberto">Falta {moeda(d.aberto)}</Selo>
-            ) : (
-              <Selo tom="neutro">{moeda(d.aberto)}</Selo>
-            )}
-          </motion.li>
-        ))}
-      </ul>
       {itensNF && itensNF.length > 0 && (
         <motion.p
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 + depois.length * 0.12 }}
+          transition={{ delay: 0.3 }}
           className="w-full rounded-2xl bg-naval-50 px-4 py-2 text-left text-sm text-naval"
         >
           <span className="num">{itensNF.length}</span>{" "}
@@ -326,8 +303,9 @@ function Recibo({
           <span className="num">{moeda(itensNF.reduce((s, i) => s + i.valor, 0))}</span>
         </motion.p>
       )}
+      <Comprovante pagamento={pagamento} nomeCliente={c.nome} whatsapp={c.whatsapp} compras={depois} resta={agora.saldo} />
       <RodapeFolha className="self-stretch">
-        <Botao tamanho="g" className="w-full" onClick={aoFechar}>
+        <Botao tamanho="g" variante="contorno" className="w-full" onClick={aoFechar}>
           Pronto
         </Botao>
       </RodapeFolha>
@@ -350,7 +328,7 @@ export function BotaoCobrar({
   const fiado = fiadoDo(estado, clienteId, hoje);
   return (
     <a
-      href={linkCobrar(c.contato, c.whatsapp, fiado, hoje)}
+      href={linkCobrar(c.nome, c.whatsapp, fiado, hoje)}
       target="_blank"
       rel="noreferrer"
       className={cx(

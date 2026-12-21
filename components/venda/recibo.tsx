@@ -12,13 +12,15 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { cliente, fiadoDo } from "@/lib/dados/consultas";
 import { numeroPedido } from "@/lib/dados/fiscal";
 import { useLoja } from "@/lib/dados/loja";
 import type { Venda } from "@/lib/dados/tipos";
 import { diaMes } from "@/lib/domain/datas";
+import { arredondar } from "@/lib/domain/preco";
 import { linkWhatsApp, moeda, NOME_DOCUMENTO, NOME_FORMA } from "@/lib/formato";
+import { imprimir } from "@/lib/imprimir";
 import { Botao, CheckDesenhado, Folha, Selo, NumeroVivo } from "../ui";
 
 function Conquista({
@@ -51,6 +53,24 @@ function Conquista({
   );
 }
 
+/**
+ * O caminho da soma dos itens até o total. Sem desconto, imposto ou taxa não há
+ * o que mostrar; no "pedido só com o total" também não.
+ */
+function contaDoPedido(v: Venda): { rotulo: string; valor: number }[] {
+  const produtos = arredondar(v.itens.reduce((s, i) => s + i.qtd * i.preco, 0));
+  const desconto = arredondar(produtos + v.imposto + v.taxa - v.total);
+  if (v.ocultarUnitarios) return [];
+  const partes = [
+    { rotulo: "Desconto", valor: -desconto },
+    { rotulo: "Imposto da nota", valor: v.imposto },
+    { rotulo: `Taxa do ${NOME_FORMA[v.forma].toLowerCase()}`, valor: v.taxa },
+  ].filter((p) => p.valor !== 0);
+  return partes.length ? [{ rotulo: "Produtos", valor: produtos }, ...partes] : [];
+}
+
+const comSinal = (v: number) => (v < 0 ? `− ${moeda(-v)}` : moeda(v));
+
 export function textoPedido(v: Venda, nomeCliente: string) {
   const linhas = [
     `*Pedido Rekicola* · ${diaMes(v.data)}`,
@@ -62,6 +82,7 @@ export function textoPedido(v: Venda, nomeCliente: string) {
         : `${i.qtd}x ${i.nome} · ${moeda(i.preco)} = ${moeda(i.qtd * i.preco)}`,
     ),
     "",
+    ...contaDoPedido(v).map((p) => `${p.rotulo}: ${comSinal(p.valor)}`),
     `*Total: ${moeda(v.total)}*`,
     `Pagamento: ${NOME_FORMA[v.forma]}${v.vencimento ? `, vence ${diaMes(v.vencimento)}` : ""}`,
     "",
@@ -211,9 +232,11 @@ export function DocumentoPedido({
   venda: Venda;
   nomeCliente: string;
 }) {
+  const papel = useRef<HTMLElement>(null);
+  const conta = contaDoPedido(venda);
   return (
     <div className="flex flex-col gap-4">
-      <article className="rounded-2xl p-6 text-left text-sm ring-1 ring-linha ring-inset">
+      <article ref={papel} className="rounded-2xl p-6 text-left text-sm ring-1 ring-linha ring-inset">
         <header className="mb-4 flex items-start justify-between">
           <div>
             <Logo tag altura={24} className="mb-2" />
@@ -240,7 +263,17 @@ export function DocumentoPedido({
             ))}
           </tbody>
         </table>
-        <div className="mt-4 flex justify-between pt-4 shadow-[inset_0_2px_0_#1B365D]">
+        {conta.length > 0 && (
+          <dl className="flex flex-col gap-1 border-t border-linha pt-2 text-suave">
+            {conta.map((p) => (
+              <div key={p.rotulo} className="flex justify-between">
+                <dt>{p.rotulo}</dt>
+                <dd className="num">{comSinal(p.valor)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="mt-4 flex justify-between pt-4 border-t-2 border-naval">
           <span className="font-semibold">Total</span>
           <span className="num text-lg">{moeda(venda.total)}</span>
         </div>
@@ -251,8 +284,7 @@ export function DocumentoPedido({
       </article>
       <Botao
         variante="contorno"
-        onClick={() => window.print()}
-        className="nao-imprime"
+        onClick={() => imprimir(papel.current)}
       >
         <Printer size={16} /> Imprimir
       </Botao>
