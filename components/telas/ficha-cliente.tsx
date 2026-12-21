@@ -81,7 +81,7 @@ function Ficha({ id }: { id: string | null }) {
         <CabecalhoPagina
           voltar={{ href: "/clientes", rotulo: "Voltar para clientes" }}
           titulo={c.nome}
-          inicio={<AvatarCliente cliente={c} tamanho={48} className="hidden sm:block" />}
+          inicio={<AvatarCliente cliente={c} tamanho={48} className="max-sm:hidden" />}
           linha={[c.bairro, c.cidade].filter(Boolean).join(", ") + (c.documento ? ` · ${tipoDocumento(c.documento) ?? "CNPJ"} ${c.documento}` : "")}
           acoes={
             <>

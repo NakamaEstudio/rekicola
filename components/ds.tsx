@@ -123,7 +123,7 @@ export function Painel({
   return (
     <Tag className={cx("cartao flex min-w-0 flex-col gap-4 p-4 lg:gap-6 lg:p-6", className)}>
       {(titulo || acao) && (
-        <header className="flex min-h-12 flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <header className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           {dica ? (
             <ComDica dica={dica} rotulo={typeof titulo === "string" ? `Entenda: ${titulo}` : "Entenda"} className="min-w-0">
               {(botao) => <TituloPainel titulo={titulo} detalhe={detalhe} botao={botao} />}
