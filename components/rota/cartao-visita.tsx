@@ -11,6 +11,7 @@ import {
 import { useState, ViewTransition, type FormEvent } from "react";
 import {
   Check,
+  ChevronRight,
   GripVertical,
   MapPin,
   MessageCircle,
@@ -240,11 +241,14 @@ function haDias(data: string, hoje: string) {
   return d <= 0 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`;
 }
 
-/** Quem já foi atendido recolhe para o topo (R06). */
-export function LinhaFeita({ visita }: { visita: Visita }) {
+const VALOR_FEITA = "pressiona -mr-2 flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-base text-naval hover:bg-fundo";
+
+/** Quem já foi atendido recolhe para o topo (R06). O valor abre o pedido (A6). */
+export function LinhaFeita({ visita, aoAbrirVenda }: { visita: Visita; aoAbrirVenda: (vendaId: string) => void }) {
   const { estado, agir, hoje } = useLoja();
   const c = cliente(estado, visita.clienteId);
   const vendasHoje = vendasAtivas(estado, c.id).filter((v) => v.data === hoje);
+  const ultima = vendasHoje.at(-1);
   const venda =
     vendasHoje.length > 0 ? vendasHoje.reduce((s, v) => s + v.total, 0) : null;
   return (
@@ -278,10 +282,23 @@ export function LinhaFeita({ visita }: { visita: Visita }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-tinta">{c.nome}</span>
-          <span className="block text-xs text-suave">{venda !== null ? "Comprou" : "Sem venda"}</span>
+          <span className="block truncate text-xs text-suave">
+            {venda === null ? "Sem venda" : vendasHoje.length > 1 ? `Comprou · ${vendasHoje.length} pedidos` : "Comprou"}
+          </span>
         </span>
-        {venda !== null ? (
-          <span className="num shrink-0 text-base text-naval">{moeda(venda)}</span>
+        {ultima ? (
+          // Mais de um pedido no dia: a ficha tem todos
+          vendasHoje.length > 1 ? (
+            <Ir href={`/clientes/ficha?id=${c.id}`} aria-label={`Ver os pedidos de ${c.nome}`} className={VALOR_FEITA}>
+              <span className="num">{moeda(venda ?? 0)}</span>
+              <ChevronRight size={16} className="text-suave" />
+            </Ir>
+          ) : (
+            <button type="button" onClick={() => aoAbrirVenda(ultima.id)} aria-label={`Ver o pedido de ${c.nome}`} className={VALOR_FEITA}>
+              <span className="num">{moeda(venda ?? 0)}</span>
+              <ChevronRight size={16} className="text-suave" />
+            </button>
+          )
         ) : (
           <button
             type="button"

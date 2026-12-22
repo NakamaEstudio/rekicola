@@ -27,7 +27,7 @@ import {
 import type { DataISO } from "../domain/datas";
 
 /** Sobe quando o formato muda: o aparelho descarta o estado antigo. */
-export const VERSAO = 6;
+export const VERSAO = 7;
 
 export type Estado = {
   versao: typeof VERSAO;
@@ -71,6 +71,9 @@ export type Acao =
   | { tipo: "reordenar"; ids: string[] }
   | { tipo: "incluir_hoje"; clienteId: string }
   | { tipo: "tirar_hoje"; visitaId: string }
+  // Rotas (A0, A8). Os clientes marcados passam para esta rota (R01, R02)
+  | { tipo: "salvar_rota"; rota: Rota; clienteIds: string[] }
+  | { tipo: "excluir_rota"; rotaId: string }
   | { tipo: "salvar_venda"; venda: Venda; faltou: string[] }
   | { tipo: "cancelar_venda"; vendaId: string; motivo: string }
   | { tipo: "receber"; pagamento: PagamentoFiado }
@@ -141,6 +144,8 @@ export const GRAVAM: ReadonlySet<Acao["tipo"]> = new Set<Acao["tipo"]>([
   "reordenar",
   "incluir_hoje",
   "tirar_hoje",
+  "salvar_rota",
+  "excluir_rota",
   "salvar_venda",
   "cancelar_venda",
   "receber",
@@ -227,6 +232,25 @@ function aplicar(e: Estado, a: Acao, idem: string): Estado {
       return mudarVisitas(e, (vs) =>
         vs.filter((v) => !(v.id === a.visitaId && v.foraDaRota && v.resultado === "a_visitar")),
       );
+
+    case "salvar_rota": {
+      const ids = new Set(a.clienteIds);
+      const existe = e.rotas.some((r) => r.id === a.rota.id);
+      return {
+        ...e,
+        rotas: existe ? e.rotas.map((r) => (r.id === a.rota.id ? a.rota : r)) : [...e.rotas, a.rota],
+        clientes: e.clientes.map((c) =>
+          ids.has(c.id) ? { ...c, rotaId: a.rota.id } : c.rotaId === a.rota.id ? { ...c, rotaId: undefined } : c,
+        ),
+      };
+    }
+    case "excluir_rota":
+      // Não apaga: o dia aberto e os fechados apontam para ela
+      return {
+        ...e,
+        rotas: e.rotas.map((r) => (r.id === a.rotaId ? { ...r, arquivada: true } : r)),
+        clientes: e.clientes.map((c) => (c.rotaId === a.rotaId ? { ...c, rotaId: undefined } : c)),
+      };
 
     case "salvar_venda": {
       const v = a.venda;

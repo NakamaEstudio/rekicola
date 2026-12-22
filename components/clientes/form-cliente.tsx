@@ -6,7 +6,9 @@
 import { LocateFixed, MapPin, MapPinned } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { novoId } from "@/lib/dados/estado";
+import { rotasAtivas } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
+import { textoRepeticao } from "@/lib/domain/rotas";
 import type { Cliente } from "@/lib/dados/tipos";
 import {
   cidadeMaisPerto,
@@ -75,6 +77,7 @@ function FormCliente({
   const [contato, setContato] = useState(inicial?.contato ?? "");
   const [whats, setWhats] = useState(mascaraWhatsApp(inicial?.whatsapp ?? ""));
   const [doc, setDoc] = useState(inicial?.documento ?? "");
+  const rotas = rotasAtivas(estado);
   const [rotaId, setRotaId] = useState<string | undefined>(inicial?.rotaId);
   const [rotaEscolhida, setRotaEscolhida] = useState(Boolean(inicial?.rotaId));
   const [modo, setModo] = useState<Modo>("cep");
@@ -98,7 +101,8 @@ function FormCliente({
   const [tentou, setTentou] = useState(false);
 
   const cepCompleto = soDigitos(cep).length === 8;
-  const temRota = estado.rotas.some((r) => r.cidades.some((c) => simples(c) === simples(cidade)));
+  const rota = rotas.find((r) => r.id === rotaId);
+  const temRota = rotas.some((r) => r.cidades.some((c) => simples(c) === simples(cidade)));
 
   /** Cidade nova sugere a região da rota, até o Renato escolher uma. */
   function mudarCidade(nova: string) {
@@ -106,7 +110,7 @@ function FormCliente({
     // O ponto calculado pelo endereço antigo não serve para outra cidade
     setPosicao((p) => (p?.origem === "endereco" ? null : p));
     if (rotaEscolhida) return;
-    const rota = estado.rotas.find((r) => r.cidades.some((c) => simples(c) === simples(nova)));
+    const rota = rotas.find((r) => r.cidades.some((c) => simples(c) === simples(nova)));
     setRotaId(rota?.id);
   }
 
@@ -181,7 +185,7 @@ function FormCliente({
   function pontoConhecido(): Ponto | undefined {
     if (posicao) return posicao;
     if (inicial && inicial.cidade === cidade) return inicial;
-    return cidadePorNome(cidade) ?? cidadePorNome(estado.rotas.find((r) => r.id === rotaId)?.cidades[0] ?? "");
+    return cidadePorNome(cidade) ?? cidadePorNome(rotas.find((r) => r.id === rotaId)?.cidades[0] ?? "");
   }
 
   async function abrirMapa() {
@@ -288,7 +292,7 @@ function FormCliente({
           >
             Sem rota
           </Chip>
-          {estado.rotas.map((r) => (
+          {rotas.map((r) => (
             <Chip
               key={r.id}
               ativo={rotaId === r.id}
@@ -302,9 +306,9 @@ function FormCliente({
             </Chip>
           ))}
         </FaixaRolavel>
-        {rotaId && (
-          <p className="text-sm text-suave">
-            {estado.rotas.find((r) => r.id === rotaId)?.repeticao} · {estado.rotas.find((r) => r.id === rotaId)?.cidades.join(", ")}
+        {rota && (
+          <p className="text-sm text-suave first-letter:uppercase">
+            {textoRepeticao(rota.repeticao)} · {rota.cidades.join(", ")}
           </p>
         )}
       </div>

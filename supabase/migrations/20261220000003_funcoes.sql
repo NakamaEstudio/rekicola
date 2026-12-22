@@ -94,6 +94,22 @@ begin
     update public.dias_rota set fechado = false, desgaste = null
       where empresa_id = emp and id = p_dia_id;
 
+  -- Rotas -------------------------------------------------------------------
+  when 'salvar_rota' then
+    x := a -> 'rota';
+    insert into public.rotas (empresa_id, id, nome, cidades, repete, inicio, cor)
+      values (emp, x ->> 'id', x ->> 'nome',
+        array(select c.nome from jsonb_array_elements_text(x -> 'cidades') with ordinality c (nome, pos) order by c.pos),
+        x -> 'repeticao' ->> 'tipo', (x -> 'repeticao' ->> 'inicio')::date, x ->> 'cor')
+      on conflict (empresa_id, id) do update set nome = excluded.nome, cidades = excluded.cidades,
+        repete = excluded.repete, inicio = excluded.inicio, cor = excluded.cor, arquivada = false;
+    update public.clientes set rota_id = case when (a -> 'clienteIds') ? id then x ->> 'id' end
+      where empresa_id = emp and (rota_id = x ->> 'id' or (a -> 'clienteIds') ? id);
+  when 'excluir_rota' then
+    -- Não apaga: os dias já feitos apontam para ela
+    update public.rotas set arquivada = true where empresa_id = emp and id = a ->> 'rotaId';
+    update public.clientes set rota_id = null where empresa_id = emp and rota_id = a ->> 'rotaId';
+
   -- Venda -------------------------------------------------------------------
   when 'salvar_venda' then
     x := a -> 'venda';
@@ -332,7 +348,7 @@ select jsonb_strip_nulls(jsonb_build_object(
   'perfis', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'papel', papel, 'email', email,
       'whatsapp', whatsapp) order by criado_em, id), '[]') from public.perfis),
   'rotas', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'cidades', to_jsonb(cidades),
-      'repeticao', repeticao, 'cor', cor, 'diaSemana', dia_semana) order by criado_em, id), '[]') from public.rotas),
+      'repeticao', jsonb_build_object('tipo', repete, 'inicio', inicio), 'cor', cor, 'arquivada', arquivada) order by criado_em, id), '[]') from public.rotas),
   'clientes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'contato', contato, 'whatsapp', whatsapp,
       'bairro', bairro, 'cidade', cidade, 'lat', lat, 'lng', lng, 'ativo', ativo, 'documento', documento, 'rotaId', rota_id,
       'endereco', endereco, 'obs', obs, 'pagamentoCom', pagamento_com, 'desde', desde,

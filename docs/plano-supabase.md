@@ -13,7 +13,7 @@ Valem sobre qualquer trecho abaixo que diga diferente.
 |---|---|
 | Abrir o app | Precisa de sinal. Abrir já sem sinal fica para a F7. Quem já está com o app aberto e perde o sinal continua trabalhando (fila). |
 | Login | E-mail e senha. WhatsApp fica para depois. |
-| Rota do dia | O app sugere pelo dia da semana e o Renato pode trocar. `dia_semana` fica vazio nas rotas quinzenais e mensais, que ele escolhe à mão. |
+| Rota do dia | O app sugere pelo calendário e o Renato pode trocar. Desde 21/12 a repetição é estruturada (`repete` + `inicio`), então as quinzenais e mensais também são sugeridas; antes ele as escolhia à mão. |
 | NF | Dono, administração e contadora marcam. |
 | Convites | Dono e administração. |
 | Demonstração | Um branch separado na Vercel com os dados de exemplo no aparelho, **sem Supabase**. É o modo `local` de `lib/config.ts`, que não precisa de nenhuma chave. |
@@ -150,7 +150,7 @@ O SQL é a fonte da verdade; aqui ficam só as escolhas.
 - `lib/dados/hoje.ts`: `hojeLocal(agora, "America/Sao_Paulo")` com `Intl.DateTimeFormat('en-CA')`, nunca `toISOString`.
 - `useHoje()` atualiza na virada da meia-noite (um timer) e quando a aba volta ao primeiro plano.
 - No modo local, `hoje` continua sendo o `HOJE` do seed, e os testes também.
-- **Qual é o dia aberto:** o último dia aberto do dono. Se não houver, a tela da rota sugere uma pelo dia da semana e o Renato confirma ou troca; só então `abrir_dia`.
+- **Qual é o dia aberto:** o último dia aberto do dono. Se não houver, a tela da rota sugere uma pela repetição (`aconteceEm`, em `lib/domain/rotas.ts`) e o Renato confirma ou troca; só então `abrir_dia`.
 
 ## 7. Fases
 

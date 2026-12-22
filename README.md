@@ -28,8 +28,9 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 | Pasta | O que tem |
 |---|---|
 | `app/` | Rotas do Next (cada página monta uma tela de `components/telas`) |
-| `components/telas/` | Telas: rota, venda, fiado, clientes, ficha do cliente, radar de ideias, estoque, fechar o dia, painel, fechamento, conferir NF, relatórios, ajustes, primeiros cadastros, entrar |
-| `components/venda/` | Recibo, teclado e Resumo do total (A2) |
+| `components/telas/` | Telas: rota, venda, fiado, clientes, ficha do cliente, radar de ideias, estoque, fechar o dia, minhas rotas, painel, fechamento, conferir NF, relatórios, ajustes, primeiros cadastros, entrar |
+| `components/rota/` | Parada, mapa e formulário de rota (A8) |
+| `components/venda/` | Recibo, pedido salvo com cancelar (A6), teclado e Resumo do total (A2) |
 | `components/fiado/` | Receber (B2) com o histórico de compras e os produtos que entram na NF, comprovante, anel do fiado, cobrar |
 | `components/graficos.tsx` | Gráficos em SVG/HTML com motion (barra empilhada, ranking, colunas), paleta validada para daltonismo |
 | `components/clientes/` | Cadastro de cliente (C3), pin no mapa e notas com etiqueta (R43) |
@@ -50,6 +51,8 @@ Use um dos e-mails de teste. A senha pode ser qualquer uma com 4 ou mais caracte
 | C1 Clientes, C3 Novo cliente | `/clientes` (botão "Novo cliente"; também em Vender → "Cliente novo") |
 | C2 Ficha do cliente | `/clientes/ficha?id=…` (toque no nome na lista, ou "Abrir cliente" no Radar) |
 | C4 Radar de ideias | `/radar` (menu lateral; no celular, pela tela de Clientes) |
+| A0 Minhas rotas, A8 Calendário | `/rota/rotas` (botão "Rotas" na rota do dia): criar, editar, dividir em 1 e 2 e excluir |
+| A6 Pedido salvo e cancelar venda | toque no valor em Atendidos (rota) ou no pedido no Histórico da ficha do cliente |
 | A2 Resumo do total | `/venda?cliente=…`, embaixo do desconto; a conta está em "Preço, imposto, taxa e lucro" |
 | B2 Receber com NF | `/fiado` → Receber; com nota ou cupom aparecem "Quais produtos entram nesta NF?" e a observação para a contadora |
 | D1 Estoque, D2 Dar entrada, D3 Novo produto, D4 Ajustar | `/estoque` (toque no produto abre a ficha com Editar e Ajustar) |
@@ -90,6 +93,10 @@ Imposto e taxa são repassados ao cliente, então não mudam o lucro. Exemplo (o
 | **Lucro** | 108,00 − 100,00 | **8,00** (margem 8%) |
 
 No fiado a venda sai sem nota; a nota sai ao receber. Imposto e taxa ainda **não** são somados no recebimento do fiado: falta decidir com a Rekicola quem paga quando o fiado é quitado com nota, cartão ou boleto.
+
+### Cancelar venda (R29)
+
+Os itens voltam ao estoque, o valor sai do fiado e a venda fica no histórico como cancelada. A tela mostra antes o que muda. O app não registra devolução de dinheiro: venda paga na hora só avisa quanto devolver, e fiado já pago vira crédito que abate a próxima compra. Editar uma venda salva ainda não existe: falta decidir com a Rekicola se é preciso, ou se cancelar e refazer basta.
 
 ### Regra de NF adotada
 

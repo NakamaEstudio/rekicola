@@ -10,7 +10,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { Ir } from "../nav";
-import { Flag, Map as IconeMapa, Plus, Search } from "lucide-react";
+import { CalendarDays, Flag, Map as IconeMapa, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { contem } from "@/lib/busca";
 import { cliente, fiadoDo, rotaDoDia, vendasAtivas } from "@/lib/dados/consultas";
@@ -21,6 +21,7 @@ import { FolhaReceber } from "../fiado/receber";
 import { CartaoVisita, LinhaFeita } from "../rota/cartao-visita";
 import { MapaRota, ProgressoChevrons } from "../rota/mapa-rota";
 import { CabecalhoPagina, Indicador, Painel } from "../ds";
+import { FolhaVenda } from "../venda/folha-venda";
 import { Botao, entrada, Folha, NumeroVivo, useCelular } from "../ui";
 
 export function TelaRota() {
@@ -31,6 +32,7 @@ export function TelaRota() {
   const faltam = visitas.filter((v) => v.resultado === "a_visitar");
   const [ordemArraste, setOrdemArraste] = useState<string[] | null>(null);
   const [receber, setReceber] = useState<string | null>(null);
+  const [pedido, setPedido] = useState<string | null>(null);
   const [incluir, setIncluir] = useState(false);
   const [mapa, setMapa] = useState(false);
   const reduzir = useReducedMotion();
@@ -93,15 +95,24 @@ export function TelaRota() {
   const atendidos = (
     <ul className="flex flex-col gap-2">
       {feitas.map((v) => (
-        <LinhaFeita key={v.id} visita={v} />
+        <LinhaFeita key={v.id} visita={v} aoAbrirVenda={setPedido} />
       ))}
     </ul>
   );
 
+  const minhasRotas = (
+    <Ir
+      href="/rota/rotas"
+      className="pressiona inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-white px-4 font-semibold text-naval ring-1 ring-linha ring-inset hover:bg-fundo"
+    >
+      <CalendarDays size={24} /> Rotas
+    </Ir>
+  );
   const textoFechar = estado.dia.fechado ? "Dia fechado · ver resumo" : "Fechar o dia";
   const folhas = (
     <>
       <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
+      <FolhaVenda vendaId={pedido} aoFechar={() => setPedido(null)} />
       <Folha aberta={incluir} aoFechar={() => setIncluir(false)} titulo="Cliente só hoje">
         <IncluirHoje aoEscolher={() => setIncluir(false)} />
       </Folha>
@@ -116,10 +127,13 @@ export function TelaRota() {
     return (
       <div className="grade gap-y-6 pt-6">
         <motion.header {...entrada(0, reduzir)} className="tudo flex flex-col gap-4">
-          <div>
-            <p className="truncate text-sm text-suave">{dataLonga(hoje)}</p>
-            <h1 className="truncate font-titulo text-3xl font-bold text-naval">{rota?.nome}</h1>
-            <p className="truncate text-sm text-suave">{rota?.cidades.join(" · ")}</p>
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm text-suave">{dataLonga(hoje)}</p>
+              <h1 className="truncate font-titulo text-3xl font-bold text-naval">{rota?.nome}</h1>
+              <p className="truncate text-sm text-suave">{rota?.cidades.join(" · ")}</p>
+            </div>
+            {minhasRotas}
           </div>
           <div className="flex h-6 items-center gap-4">
             <div className="min-w-0 flex-1">
@@ -195,6 +209,7 @@ export function TelaRota() {
           linha={`${dataLonga(hoje)} · ${rota?.cidades.join(" · ")}`}
           acoes={
             <>
+              {minhasRotas}
               <Botao variante="contorno" onClick={() => setIncluir(true)} className="group">
                 <Plus size={24} className="transition-transform duration-300 group-hover:rotate-90" />
                 Incluir cliente

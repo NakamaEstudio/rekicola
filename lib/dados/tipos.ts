@@ -3,6 +3,7 @@
 import type { DataISO } from "../domain/datas";
 import type { DocumentoFiscal, FormaPagamento } from "../domain/preco";
 import type { CustosDia, ResultadoVisita } from "../domain/rota";
+import type { Repeticao } from "../domain/rotas";
 
 export type Papel = "dono" | "admin" | "contadora";
 
@@ -68,10 +69,10 @@ export type Rota = {
   id: string;
   nome: string;
   cidades: string[];
-  repeticao: string;
+  repeticao: Repeticao;
   cor: string;
-  /** 0 = domingo. Sugere a rota do dia; vazio em rota quinzenal ou mensal. */
-  diaSemana?: number;
+  /** Excluída: some das listas, mas os dias já feitos continuam com o nome dela. */
+  arquivada?: boolean;
 };
 
 export type Visita = {

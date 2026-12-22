@@ -47,10 +47,12 @@ create table public.rotas (
   id text not null,
   nome text not null,
   cidades text[] not null default '{}',
-  repeticao text not null default '',
+  -- R03: a primeira data dá o dia da semana (ou do mês) em que se repete
+  repete text not null check (repete in ('semanal', 'quinzenal', 'mensal')),
+  inicio date not null,
   cor text not null default '#1B365D',
-  -- 0 = domingo. Vazio em rota quinzenal ou mensal: o Renato escolhe à mão.
-  dia_semana smallint check (dia_semana between 0 and 6),
+  -- Excluída: some das listas, mas dias_rota continua apontando para ela
+  arquivada boolean not null default false,
   criado_em timestamptz not null default now(),
   primary key (empresa_id, id)
 );

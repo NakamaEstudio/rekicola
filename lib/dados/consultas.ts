@@ -2,8 +2,9 @@
 import { type DataISO, diasEntre } from "../domain/datas";
 import { alocarFIFO, situacaoFiado, ultimoZerado, type SituacaoFiado } from "../domain/fiado";
 import { situacaoCliente } from "../domain/clientes";
-import type { Estado } from "./estado";
-import type { EtiquetaObservacao, PagamentoFiado, Venda } from "./tipos";
+import { aconteceEm } from "../domain/rotas";
+import { redutor, type Estado } from "./estado";
+import type { EmissaoNF, EtiquetaObservacao, PagamentoFiado, Venda } from "./tipos";
 
 export function vendasAtivas(e: Estado, clienteId?: string) {
   return e.vendas.filter(
@@ -204,8 +205,65 @@ export function fichaDo(e: Estado, clienteId: string, hoje: DataISO): Ficha {
   };
 }
 
+export type EfeitoCancelar = {
+  /** Unidades que voltam ao estoque. */
+  unidades: number;
+  /** Fiado do cliente antes e depois (só venda fiado). */
+  saldo?: { antes: number; depois: number };
+  /** Fiado já pago desta venda: fica de crédito e abate a próxima compra. */
+  credito: number;
+  /** Venda paga na hora: dinheiro a devolver, fora do app. */
+  devolver: number;
+  /** Nota desta venda que a contadora já emitiu: precisa ser cancelada por ela. */
+  notaEmitida?: EmissaoNF;
+  /** Tem produto desta venda na nota de um recebimento de fiado (R35). */
+  emNotaDeRecebimento: boolean;
+};
+
+/**
+ * R29: o que muda se esta venda for cancelada. Roda o próprio redutor e
+ * compara, para a tela nunca prometer algo diferente do que acontece.
+ */
+export function efeitoDeCancelar(e: Estado, v: Venda, hoje: DataISO): EfeitoCancelar {
+  const depois = redutor(e, { tipo: "cancelar_venda", vendaId: v.id, motivo: "" }, "simulacao");
+  const estoque = (x: Estado) => x.produtos.reduce((s, p) => s + p.estoque, 0);
+  const sobra = (x: Estado) =>
+    Math.max(
+      0,
+      pagamentosDo(x, v.clienteId).reduce((s, p) => s + p.valor, 0) -
+        comprasFiado(x, v.clienteId).reduce((s, c) => s + c.total, 0),
+    );
+  const fiado = v.forma === "fiado";
+  return {
+    unidades: Math.round((estoque(depois) - estoque(e)) * 1000) / 1000,
+    saldo: fiado
+      ? { antes: fiadoDo(e, v.clienteId, hoje).saldo, depois: fiadoDo(depois, v.clienteId, hoje).saldo }
+      : undefined,
+    credito: fiado ? Math.round((sobra(depois) - sobra(e)) * 100) / 100 : 0,
+    devolver: fiado ? 0 : v.total,
+    notaEmitida: e.emissoes.find((x) => x.origem === "venda" && x.origemId === v.id && x.status === "emitida"),
+    emNotaDeRecebimento: e.pagamentos.some((p) => p.itensNF?.some((i) => i.vendaId === v.id)),
+  };
+}
+
 export function rotaDoDia(e: Estado) {
   return e.rotas.find((r) => r.id === e.dia.rotaId);
+}
+
+/** As rotas em uso (sem as excluídas). */
+export function rotasAtivas(e: Estado) {
+  return e.rotas.filter((r) => !r.arquivada);
+}
+
+/**
+ * A8: rotas de uma data. No passado, o que foi feito de verdade; hoje, a rota
+ * aberta; daqui para a frente, o que a repetição prevê (R03).
+ */
+export function rotasNaData(e: Estado, data: DataISO, hoje: DataISO) {
+  if (data > hoje) return rotasAtivas(e).filter((r) => aconteceEm(r.repeticao, data));
+  const ids = new Set(e.diasFechados.filter((d) => d.data === data).map((d) => d.rotaId));
+  if (data === e.dia.data) ids.add(e.dia.rotaId);
+  return e.rotas.filter((r) => ids.has(r.id));
 }
 
 /** R34: total na rua, atrasado × no prazo. */

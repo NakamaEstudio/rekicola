@@ -19,6 +19,7 @@ import { useState, type ReactNode } from "react";
 import { acharCliente, fiadoDo, fichaDo, situacaoDo, type EventoFicha } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { diaMes, dataCurta, haQuanto, mesAno, somarDias } from "@/lib/domain/datas";
+import { textoRepeticao } from "@/lib/domain/rotas";
 import { tipoDocumento } from "@/lib/domain/enderecos";
 import { linkMapa, linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
@@ -27,6 +28,7 @@ import { CartaoNota, NovaNota } from "../clientes/notas";
 import { CabecalhoPagina, Indicador, Painel } from "../ds";
 import { BotaoCobrar, FolhaReceber } from "../fiado/receber";
 import { Ir, Tela } from "../nav";
+import { FolhaVenda } from "../venda/folha-venda";
 import { Botao, BotaoRedondo, ComDica, cx, entrada, NumeroVivo, Selo } from "../ui";
 
 export function TelaFichaCliente() {
@@ -43,6 +45,7 @@ function Ficha({ id }: { id: string | null }) {
   const reduzir = useReducedMotion();
   const [editar, setEditar] = useState(false);
   const [receber, setReceber] = useState<string | null>(null);
+  const [pedido, setPedido] = useState<string | null>(null);
   const [confirmarInativo, setConfirmarInativo] = useState(false);
   const [historicoTodo, setHistoricoTodo] = useState(false);
   const c = acharCliente(estado, id);
@@ -280,7 +283,18 @@ function Ficha({ id }: { id: string | null }) {
                           {mesAno(ev.data)}
                         </p>
                       )}
-                      <Evento ev={ev} />
+                      {ev.tipo === "venda" ? (
+                        <button
+                          type="button"
+                          onClick={() => setPedido(ev.venda.id)}
+                          aria-label={`Ver o pedido de ${moeda(ev.venda.total)} de ${diaMes(ev.data)}`}
+                          className="pressiona w-full rounded-2xl text-left hover:bg-fundo"
+                        >
+                          <Evento ev={ev} />
+                        </button>
+                      ) : (
+                        <Evento ev={ev} />
+                      )}
                     </li>
                   );
                 })}
@@ -325,7 +339,7 @@ function Ficha({ id }: { id: string | null }) {
                 {rota ? (
                   <span className="inline-flex items-center gap-2">
                     <span aria-hidden className="size-2 rounded-full" style={{ background: rota.cor }} />
-                    {rota.nome} <span className="text-suave">· {rota.repeticao}</span>
+                    {rota.nome} <span className="text-suave">· {textoRepeticao(rota.repeticao)}</span>
                   </span>
                 ) : (
                   "Sem rota fixa"
@@ -378,6 +392,7 @@ function Ficha({ id }: { id: string | null }) {
 
       <FolhaCliente aberta={editar} aoFechar={() => setEditar(false)} inicial={c} />
       <FolhaReceber clienteId={receber} aoFechar={() => setReceber(null)} />
+      <FolhaVenda vendaId={pedido} aoFechar={() => setPedido(null)} />
     </div>
   );
 }

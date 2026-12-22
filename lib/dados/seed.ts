@@ -33,11 +33,11 @@ export const perfis: Perfil[] = [
 ];
 
 export const rotas: Rota[] = [
-  { id: "r-litoral", nome: "Litoral Norte", cidades: ["Itapema", "Porto Belo", "Bombinhas"], repeticao: "toda quinta", cor: "#00BCAA" },
-  { id: "r-floripa", nome: "Grande Floripa", cidades: ["São José", "Biguaçu"], repeticao: "toda segunda", cor: "#1B365D" },
-  { id: "r-tijucas", nome: "Tijucas", cidades: ["Tijucas"], repeticao: "toda terça", cor: "#E8A33D" },
-  { id: "r-palhoca", nome: "Palhoça", cidades: ["Palhoça"], repeticao: "a cada 15 dias, quarta", cor: "#7A8CA5" },
-  { id: "r-itajai", nome: "Itajaí e BC", cidades: ["Itajaí", "Balneário Camboriú"], repeticao: "todo mês, dia 9", cor: "#D64545" },
+  { id: "r-litoral", nome: "Litoral Norte", cidades: ["Itapema", "Porto Belo", "Bombinhas"], repeticao: { tipo: "semanal", inicio: "2026-02-05" }, cor: "#00BCAA" },
+  { id: "r-floripa", nome: "Grande Floripa", cidades: ["São José", "Biguaçu"], repeticao: { tipo: "semanal", inicio: "2026-02-02" }, cor: "#1B365D" },
+  { id: "r-tijucas", nome: "Tijucas", cidades: ["Tijucas"], repeticao: { tipo: "semanal", inicio: "2026-02-03" }, cor: "#E8A33D" },
+  { id: "r-palhoca", nome: "Palhoça", cidades: ["Palhoça"], repeticao: { tipo: "quinzenal", inicio: "2026-02-04" }, cor: "#7A8CA5" },
+  { id: "r-itajai", nome: "Itajaí e BC", cidades: ["Itajaí", "Balneário Camboriú"], repeticao: { tipo: "mensal", inicio: "2026-02-09" }, cor: "#D64545" },
 ];
 
 type Base = Omit<Cliente, "ativo"> & { ativo?: boolean };

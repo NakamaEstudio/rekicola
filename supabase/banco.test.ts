@@ -73,8 +73,8 @@ async function novoBanco() {
   for (const [id, email] of contas) await db.query("insert into auth.users values ($1, $2, now())", [id, email]);
   for (const dono of [A.dono, G.dono])
     for (const r of demo.rotas) await db.query(
-      "insert into public.rotas (empresa_id, id, nome, cidades, repeticao, cor) select empresa_id, $2, $3, $4, $5, $6 from public.perfis where id = $1",
-      [dono, r.id, r.nome, r.cidades, r.repeticao, r.cor],
+      "insert into public.rotas (empresa_id, id, nome, cidades, repete, inicio, cor) select empresa_id, $2, $3, $4, $5, $6, $7 from public.perfis where id = $1",
+      [dono, r.id, r.nome, r.cidades, r.repeticao.tipo, r.repeticao.inicio, r.cor],
     );
 }
 
@@ -159,6 +159,11 @@ describe("banco do Supabase", () => {
       { tipo: "incluir_hoje", clienteId: fora.id },
       { tipo: "incluir_hoje", clienteId: fora.id },
       { tipo: "reordenar", ids: [vis(fora.id), vis(c4.id), vis(c2.id)] },
+      { tipo: "salvar_rota", rota: { id: "r-nova", nome: "Costa", cidades: ["Itapema", "Bombinhas"], repeticao: { tipo: "mensal", inicio: "2026-12-31" }, cor: "#123456" }, clienteIds: [c2.id, fora.id] },
+      { tipo: "salvar_rota", rota: { ...demo.rotas[0], nome: "Litoral" }, clienteIds: [c1.id, c2.id] }, // tira c3 e c4, puxa c2 da nova
+      { tipo: "excluir_rota", rotaId: "r-nova" },
+      { tipo: "excluir_rota", rotaId: "r-litoral" }, // a do dia aberto
+      { tipo: "salvar_rota", rota: demo.rotas[0], clienteIds: [c1.id, c2.id, c3.id, c4.id] },
       { tipo: "salvar_venda", venda: venda("v-1", c1.id), faltou: ["2x Cola", "1x Lixa"] },
       { tipo: "salvar_venda", venda: venda("v-1", c1.id), faltou: ["2x Cola"] },
       { tipo: "desfazer_visita", visitaId: vis(c1.id) }, // com venda, não desfaz
@@ -334,6 +339,8 @@ describe("banco do Supabase", () => {
         { tipo: "reativar_cliente", clienteId: c4.id, data: HOJE },
         { tipo: "chamar_de_volta", clienteId: c1.id, data: "2026-12-01" },
         { tipo: "resolver_obs", id: "ob-1" },
+        { tipo: "excluir_rota", rotaId: "r-litoral" },
+        { tipo: "salvar_rota", rota: { ...demo.rotas[2], nome: "Invadida" }, clienteIds: [c1.id] },
         { tipo: "excluir_categoria", nome: "Outra coisa" },
         { tipo: "desfazer_nf", origem: "pagamento", origemId: "pg-1" },
         { tipo: "reabrir_dia" },
@@ -364,7 +371,7 @@ describe("banco do Supabase", () => {
       expect(await estado(A.dono)).toEqual(antes);
 
       // Pior caso: a outra empresa tem registros com exatamente os mesmos ids
-      await db.exec(`insert into public.rotas (empresa_id, id, nome) values ('${uid(50)}', 'r-litoral', 'Gêmea')`);
+      await db.exec(`insert into public.rotas (empresa_id, id, nome, repete, inicio) values ('${uid(50)}', 'r-litoral', 'Gêmea', 'semanal', '2026-02-05')`);
       const semRota = { ...c2, rotaId: undefined };
       const gemeas: unknown[] = [
         { tipo: "novo_cliente", cliente: semRota },

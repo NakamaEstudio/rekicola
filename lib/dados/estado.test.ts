@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clienteInativo, fichaDo, fiadoDo, situacaoDo } from "./consultas";
+import { clienteInativo, efeitoDeCancelar, fichaDo, fiadoDo, rotasAtivas, rotasNaData, situacaoDo } from "./consultas";
 import { redutor as redutorComIdem, type Acao, type Estado } from "./estado";
 import { estadoInicial, HOJE } from "./exemplo";
 import { SEM_CATEGORIA, type Cliente, type Produto, type Venda } from "./tipos";
@@ -39,6 +39,45 @@ describe("loja do protótipo", () => {
     expect(e2.produtos.find((p) => p.id === "pr-57")?.estoque).toBe(14);
     expect(fiadoDo(e2, "c-zimmer", HOJE).saldo).toBe(0);
     expect(e2.vendas.find((v) => v.id === "v-teste")?.status).toBe("cancelada");
+  });
+
+  it("R29: a tela mostra antes o que o cancelamento muda", () => {
+    const e = estadoInicial();
+    const comVenda = redutor(e, { tipo: "salvar_venda", venda, faltou: [] });
+    const antes = fiadoDo(e, "c-zimmer", HOJE).saldo;
+    expect(efeitoDeCancelar(comVenda, venda, HOJE)).toMatchObject({
+      unidades: 4, credito: 0, devolver: 0, emNotaDeRecebimento: false, notaEmitida: undefined,
+      saldo: { depois: antes },
+    });
+    // Pagou tudo e cancelou: o valor da venda vira crédito
+    const total = fiadoDo(comVenda, "c-zimmer", HOJE).saldo;
+    const pago = redutor(comVenda, {
+      tipo: "receber",
+      pagamento: { id: "pg-t", clienteId: "c-zimmer", data: HOJE, valor: total, forma: "dinheiro", documento: "nf",
+        itensNF: [{ vendaId: venda.id, indice: 0, nome: "Cola", qtd: 4, valor: 376.48 }] },
+    });
+    expect(efeitoDeCancelar(pago, venda, HOJE)).toMatchObject({ credito: 376.48, saldo: { antes: 0, depois: 0 }, emNotaDeRecebimento: true });
+    // Paga na hora e com nota já emitida
+    const pix: Venda = { ...venda, id: "v-pix", forma: "pix_pj", documento: "nf" };
+    const comNota = redutor(redutor(e, { tipo: "salvar_venda", venda: pix, faltou: [] }), {
+      tipo: "marcar_nf", origem: "venda", origemId: "v-pix", status: "emitida", numero: "77", data: HOJE,
+    });
+    expect(efeitoDeCancelar(comNota, pix, HOJE)).toMatchObject({ devolver: 376.48, saldo: undefined, notaEmitida: { numero: "77" } });
+  });
+
+  it("R01/R02: a rota leva os clientes marcados; excluir guarda o histórico", () => {
+    const e = estadoInicial();
+    const rota = { id: "r-x", nome: "Nova", cidades: ["Tijucas"], repeticao: { tipo: "semanal", inicio: "2026-12-18" } as const, cor: "#000" };
+    const nova = redutor(e, { tipo: "salvar_rota", rota, clienteIds: ["c-costa", "c-silva"] });
+    const naRota = (x: Estado) => x.clientes.filter((c) => c.rotaId === "r-x").map((c) => c.id);
+    expect(naRota(nova).sort()).toEqual(["c-costa", "c-silva"]);
+    expect(naRota(redutor(nova, { tipo: "salvar_rota", rota, clienteIds: ["c-silva"] }))).toEqual(["c-silva"]);
+    const sem = redutor(nova, { tipo: "excluir_rota", rotaId: "r-litoral" });
+    expect(rotasAtivas(sem).some((r) => r.id === "r-litoral")).toBe(false);
+    expect(sem.clientes.some((c) => c.rotaId === "r-litoral")).toBe(false);
+    expect(rotasNaData(sem, HOJE, HOJE).map((r) => r.id)).toEqual(["r-litoral"]);
+    expect(rotasNaData(sem, "2026-12-24", HOJE)).toEqual([]);
+    expect(rotasNaData(nova, "2026-12-25", HOJE).map((r) => r.id)).toEqual(["r-x"]);
   });
 
   it("R08: sem sinal, os registros vão para a fila e somem ao sincronizar", () => {

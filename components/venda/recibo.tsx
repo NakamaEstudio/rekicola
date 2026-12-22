@@ -1,7 +1,7 @@
 "use client";
 // A4 Venda salva: "recibo que conta" (R27) e A4.1 Pedido (R25, R28).
 import { Logo } from "../marca";
-import { Ir } from "../nav";
+import { Ir, useIr } from "../nav";
 import { motion, useReducedMotion } from "motion/react";
 import {
   FileText,
@@ -21,7 +21,8 @@ import { diaMes } from "@/lib/domain/datas";
 import { arredondar } from "@/lib/domain/preco";
 import { linkWhatsApp, moeda, NOME_DOCUMENTO, NOME_FORMA } from "@/lib/formato";
 import { imprimir } from "@/lib/imprimir";
-import { Botao, CheckDesenhado, Folha, Selo, NumeroVivo } from "../ui";
+import { Botao, CheckDesenhado, Selo, NumeroVivo } from "../ui";
+import { FolhaVenda } from "./folha-venda";
 
 function Conquista({
   i,
@@ -101,6 +102,7 @@ export function PassoRecibo({
   const { estado, hoje } = useLoja();
   const c = cliente(estado, venda.clienteId);
   const fiado = fiadoDo(estado, c.id, hoje);
+  const { ir } = useIr();
   const [pedido, setPedido] = useState(false);
   const unidades = venda.itens
     .filter((i) => i.produtoId)
@@ -212,13 +214,14 @@ export function PassoRecibo({
             </Ir>
           </div>
         </motion.div>
-        <Folha
-          aberta={pedido}
-          aoFechar={() => setPedido(false)}
-          titulo="Pedido"
-        >
-          <DocumentoPedido venda={venda} nomeCliente={c.nome} />
-        </Folha>
+        {/* Cancelou aqui mesmo: o recibo já não vale, volta para a rota */}
+        <FolhaVenda
+          vendaId={pedido ? venda.id : null}
+          aoFechar={() => {
+            setPedido(false);
+            if (estado.vendas.find((v) => v.id === venda.id)?.status === "cancelada") ir("/rota", "volta");
+          }}
+        />
       </div>
     </div>
   );
@@ -245,7 +248,11 @@ export function DocumentoPedido({
               {diaMes(venda.data)}
             </p>
           </div>
-          <Selo tom="neutro">Sem valor fiscal</Selo>
+          {venda.status === "cancelada" ? (
+            <Selo tom="atrasado">Cancelado</Selo>
+          ) : (
+            <Selo tom="neutro">Sem valor fiscal</Selo>
+          )}
         </header>
         <p className="mb-4 font-semibold">{nomeCliente}</p>
         <table className="w-full">
