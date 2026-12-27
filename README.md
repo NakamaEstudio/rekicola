@@ -74,12 +74,20 @@ A conta fica em `lib/domain/preco.ts` e cada linha é arredondada em centavos an
 1. Preço do produto = custo × (1 + margem). A margem padrão é 20%.
 2. Produtos = soma de quantidade × preço.
 3. Base = produtos − desconto.
-4. Imposto = base × 10%, só com nota ou cupom. Entra sozinho e o vendedor não tira.
-5. Taxa = (base + imposto) × taxa, só no cartão e no boleto. O valor (15% de início) muda em Ajustes.
+4. Imposto = base × imposto, só com nota ou cupom. Entra sozinho e o vendedor não tira.
+5. Taxa = (base + imposto) × taxa, só no cartão e no boleto. Imposto e taxa começam em 10% e mudam em Ajustes.
 6. **Cliente paga** = base + imposto + taxa.
 7. **Lucro** = base − custo. **Margem** = lucro ÷ custo.
 
-Imposto e taxa são repassados ao cliente, então não mudam o lucro. Exemplo (o mesmo do teste em `lib/domain/domain.test.ts`), 10 unidades de custo R$ 10,00, com nota, no cartão e 10% de desconto:
+Regras da rodada de 22/12:
+
+- **Desconto da nota (sem nota, pago na hora).** A caixa "Dar o desconto da nota" vem marcada: o cliente paga sem o valor do imposto. Desmarcada, o valor entra no total como "Valor da nota (sem emissão)" e soma no lucro.
+- **Teto do desconto no dinheiro.** O desconto vai até imposto + taxa de Ajustes (20%); o desconto da nota conta dentro desse teto.
+- **Fiado.** Sem nota e sem desconto: o preço se negocia no item.
+- **Crédito do cliente.** Quem paga mais do que deve fica com crédito. Na venda seguinte ele entra depois do imposto e a taxa incide só sobre o que falta pagar; no fiado abate primeiro e só o resto vira fiado. Não existe saldo guardado: o crédito é pagamentos − compras no fiado − crédito já usado (`creditoDo` em `lib/dados/consultas.ts`).
+- **Prejuízo.** Só avisa em vermelho; a venda continua. A única trava é total R$ 0,00.
+
+Imposto e taxa são repassados ao cliente, então não mudam o lucro. Os casos de teste da seção 5 do documento da rodada estão em `lib/domain/domain.test.ts`. Exemplo, 10 unidades de custo R$ 10,00, com nota, no cartão e 10% de desconto:
 
 | Linha | Conta | Valor |
 |---|---|---|
@@ -88,8 +96,8 @@ Imposto e taxa são repassados ao cliente, então não mudam o lucro. Exemplo (o
 | Desconto | 10% de 120,00 | −12,00 |
 | Base | 120,00 − 12,00 | 108,00 |
 | Imposto | 10% de 108,00 | 10,80 |
-| Taxa | 15% de 118,80 | 17,82 |
-| **Cliente paga** | 108,00 + 10,80 + 17,82 | **136,62** |
+| Taxa | 10% de 118,80 | 11,88 |
+| **Cliente paga** | 108,00 + 10,80 + 11,88 | **130,68** |
 | **Lucro** | 108,00 − 100,00 | **8,00** (margem 8%) |
 
 No fiado a venda sai sem nota; a nota sai ao receber. Imposto e taxa ainda **não** são somados no recebimento do fiado: falta decidir com a Rekicola quem paga quando o fiado é quitado com nota, cartão ou boleto.

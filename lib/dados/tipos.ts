@@ -29,6 +29,8 @@ export type Cliente = {
   cidade: string;
   lat: number;
   lng: number;
+  /** Ponto confirmado no pin do mapa: o endereço digitado não mexe mais em lat/lng. */
+  localMarcado?: boolean;
   ativo: boolean;
   /** CPF ou CNPJ. */
   documento?: string;
@@ -124,9 +126,20 @@ export type Venda = {
    */
   imposto: number;
   taxa: number;
+  /** Valor da venda inteiro (o crédito usado não diminui o total). */
   total: number;
   custo: number;
   lucro: number;
+  /**
+   * "Valor da nota (sem emissão)": venda sem nota em que o vendedor não deu o
+   * desconto da nota. Já está no total e no lucro; não é imposto.
+   */
+  valorNota?: number;
+  /**
+   * Crédito do cliente gasto nesta venda (só venda paga na hora; no fiado o
+   * crédito abate a compra pelo FIFO). O cliente pagou total − creditoUsado.
+   */
+  creditoUsado?: number;
   vencimento?: DataISO;
   status: "ativa" | "cancelada";
   motivoCancelamento?: string;
@@ -153,7 +166,10 @@ export type PagamentoFiado = {
   id: string;
   clienteId: string;
   data: DataISO;
+  /** Tudo o que o cliente entregou, inclusive o que passou da dívida. */
   valor: number;
+  /** Quanto deste pagamento passou da dívida e virou crédito do cliente. */
+  credito?: number;
   forma: FormaPagamento;
   documento?: DocumentoFiscal;
   /** R36: a nota deste valor já foi emitida (vai direto para "Emitidas"). */
@@ -205,8 +221,10 @@ export type PassoInicio = "clientes" | "produtos" | "estoque";
 export type Configuracao = {
   empresa: { nome: string; cnpj: string; whatsapp: string };
   contador: { nome: string; whatsapp: string };
-  /** Taxa somada às vendas no cartão e no boleto (0.15 = 15%). */
+  /** Taxa somada às vendas no cartão e no boleto (0.1 = 10%). */
   taxa: number;
+  /** Imposto da nota, somado com NF ou cupom (0.1 = 10%). */
+  imposto: number;
   convites: Convite[];
   /** I2: passos marcados como prontos. */
   inicio: Record<PassoInicio, boolean>;
@@ -234,6 +252,12 @@ export type Produto = {
   estoque: number;
   /** Caminho em /public ou foto tirada no app (data URL reduzida). */
   foto?: string;
+  /**
+   * Produto inativo desde esta data: some da venda, da lista do estoque e dos
+   * avisos de repor. Vendas antigas, relatórios e NFs continuam mostrando, e
+   * o código fica reservado. Vazio = ativo.
+   */
+  inativoEm?: DataISO;
 };
 
 /** R48: motivo do ajuste de estoque. */

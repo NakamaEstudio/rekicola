@@ -19,7 +19,7 @@ import { useLoja } from "@/lib/dados/loja";
 import type { Venda } from "@/lib/dados/tipos";
 import { diaMes } from "@/lib/domain/datas";
 import { arredondar } from "@/lib/domain/preco";
-import { linkWhatsApp, moeda, NOME_DOCUMENTO, NOME_FORMA } from "@/lib/formato";
+import { linkWhatsApp, moeda, NOME_DOCUMENTO, NOME_FORMA, nomeComCodigo } from "@/lib/formato";
 import { imprimir } from "@/lib/imprimir";
 import { Botao, CheckDesenhado, Selo, NumeroVivo } from "../ui";
 import { FolhaVenda } from "./folha-venda";
@@ -60,15 +60,24 @@ function Conquista({
  */
 function contaDoPedido(v: Venda): { rotulo: string; valor: number }[] {
   const produtos = arredondar(v.itens.reduce((s, i) => s + i.qtd * i.preco, 0));
-  const desconto = arredondar(produtos + v.imposto + v.taxa - v.total);
-  if (v.ocultarUnitarios) return [];
+  const valorNota = v.valorNota ?? 0;
+  const desconto = arredondar(produtos + v.imposto + valorNota + v.taxa - v.total);
+  // O crédito usado aparece sempre: sem ele o total não bate com o que foi pago
+  const credito = { rotulo: "Crédito usado", valor: -(v.creditoUsado ?? 0) };
+  if (v.ocultarUnitarios) return credito.valor ? [{ rotulo: "Pedido", valor: v.total }, credito] : [];
   const partes = [
     { rotulo: "Desconto", valor: -desconto },
     { rotulo: "Imposto da nota", valor: v.imposto },
+    // Sem nota e sem o desconto da nota: nunca aparece como imposto
+    { rotulo: "Valor da nota (sem emissão)", valor: valorNota },
     { rotulo: `Taxa do ${NOME_FORMA[v.forma].toLowerCase()}`, valor: v.taxa },
+    credito,
   ].filter((p) => p.valor !== 0);
   return partes.length ? [{ rotulo: "Produtos", valor: produtos }, ...partes] : [];
 }
+
+/** O que o cliente pagou (ou vai pagar, no fiado): o total menos o crédito usado. */
+export const aPagar = (v: Venda) => arredondar(v.total - (v.creditoUsado ?? 0));
 
 const comSinal = (v: number) => (v < 0 ? `− ${moeda(-v)}` : moeda(v));
 
@@ -79,12 +88,12 @@ export function textoPedido(v: Venda, nomeCliente: string) {
     "",
     ...v.itens.map((i) =>
       v.ocultarUnitarios
-        ? `${i.qtd}x ${i.nome}`
-        : `${i.qtd}x ${i.nome} · ${moeda(i.preco)} = ${moeda(i.qtd * i.preco)}`,
+        ? `${i.qtd}x ${nomeComCodigo(i)}`
+        : `${i.qtd}x ${nomeComCodigo(i)} · ${moeda(i.preco)} = ${moeda(i.qtd * i.preco)}`,
     ),
     "",
     ...contaDoPedido(v).map((p) => `${p.rotulo}: ${comSinal(p.valor)}`),
-    `*Total: ${moeda(v.total)}*`,
+    `*Total: ${moeda(aPagar(v))}*`,
     `Pagamento: ${NOME_FORMA[v.forma]}${v.vencimento ? `, vence ${diaMes(v.vencimento)}` : ""}`,
     "",
     "_Documento sem valor fiscal_",
@@ -167,7 +176,7 @@ export function PassoRecibo({
         <div className="flex flex-col items-center">
           <p className="text-suave">{c.nome}</p>
           <NumeroVivo
-            valor={venda.total}
+            valor={venda.forma === "fiado" ? venda.total : aPagar(venda)}
             formatar={moeda}
             duracao={0.9}
             className="num block text-5xl text-naval"
@@ -260,7 +269,7 @@ export function DocumentoPedido({
             {venda.itens.map((i, n) => (
               <tr key={n} className="border-t border-linha">
                 <td className="num py-2 pr-2 align-top">{i.qtd}×</td>
-                <td className="py-2">{i.nome}</td>
+                <td className="py-2">{nomeComCodigo(i)}</td>
                 {!venda.ocultarUnitarios && (
                   <td className="num py-2 pl-2 text-right whitespace-nowrap">
                     {moeda(i.qtd * i.preco)}
@@ -282,7 +291,7 @@ export function DocumentoPedido({
         )}
         <div className="mt-4 flex justify-between pt-4 border-t-2 border-naval">
           <span className="font-semibold">Total</span>
-          <span className="num text-lg">{moeda(venda.total)}</span>
+          <span className="num text-lg">{moeda(aPagar(venda))}</span>
         </div>
         <p className="mt-2 text-xs text-suave">
           {NOME_FORMA[venda.forma]}

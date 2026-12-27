@@ -9,13 +9,14 @@ import { useLoja } from "@/lib/dados/loja";
 import { contem } from "@/lib/busca";
 import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
-import { moeda } from "@/lib/formato";
+import { diaMes } from "@/lib/domain/datas";
+import { moeda, nomeComCodigo } from "@/lib/formato";
 import { FotoProduto } from "../imagens";
 import { Busca, CabecalhoPagina, Indicador, Linha, PainelLista, FaixaRolavel } from "../ds";
 import { DarEntrada } from "../estoque/dar-entrada";
 import { FichaProduto } from "../estoque/ficha-produto";
 import { FormProduto } from "../estoque/novo-produto";
-import { Botao, Chip, cx, entrada, Folha, saida, useCelular } from "../ui";
+import { Botao, Chip, cx, entrada, Folha, saida, Selo, useCelular } from "../ui";
 
 type Aberta =
   | { tipo: "entrada" }
@@ -58,6 +59,8 @@ export function TelaEstoque() {
     setAbertaBruto(a);
   };
   const [filtro, setFiltro] = useState<StatusEstoque | "todos">("todos");
+  // Inativo fica fora da lista até pedirem para ver
+  const [situacao, setSituacao] = useState<"ativos" | "inativos" | "todos">("ativos");
   const [busca, setBusca] = useState("");
   const reduzir = useReducedMotion();
   const celular = useCelular();
@@ -66,12 +69,15 @@ export function TelaEstoque() {
     if (pedido !== null || entradaDireta) router.replace("/estoque");
   };
   const fornecedor = (id?: string) => estado.fornecedores.find((f) => f.id === id)?.nome;
-  const linhas = estado.produtos.map((p) => ({
+  const todas = estado.produtos.map((p) => ({
     p,
     st: statusEstoque(p.estoque, p.minimo),
   }));
+  // Os números do topo e os avisos de repor contam só os ativos
+  const linhas = todas.filter((l) => !l.p.inativoEm);
+  const inativos = todas.length - linhas.length;
   const conta = (s: StatusEstoque) => linhas.filter((l) => l.st === s).length;
-  const lista = linhas
+  const lista = (situacao === "ativos" ? linhas : situacao === "inativos" ? todas.filter((l) => l.p.inativoEm) : todas)
     .filter((l) => filtro === "todos" || l.st === filtro)
     .filter((l) =>
       contem(`${l.p.sku} ${l.p.nome} ${l.p.descricao ?? ""} ${l.p.categoria} ${fornecedor(l.p.fornecedorId) ?? ""}`, busca),
@@ -142,6 +148,16 @@ export function TelaEstoque() {
                   {NOME[s]} <span className="opacity-60">{conta(s)}</span>
                 </Chip>
               ))}
+              <span aria-hidden className="mx-1 h-6 w-px shrink-0 self-center bg-linha" />
+              <Chip ativo={situacao === "ativos"} onClick={() => setSituacao("ativos")}>
+                Ativos
+              </Chip>
+              <Chip ativo={situacao === "inativos"} onClick={() => setSituacao("inativos")}>
+                Inativos <span className="opacity-60">{inativos}</span>
+              </Chip>
+              <Chip ativo={situacao === "todos"} onClick={() => setSituacao("todos")}>
+                Ativos e inativos
+              </Chip>
             </FaixaRolavel>
           }
         >
@@ -156,12 +172,18 @@ export function TelaEstoque() {
                     className="pressiona block h-full w-full rounded-2xl text-left transition-shadow hover:shadow-cartao"
                   >
                   <Linha
-                    className="h-full"
+                    className={cx("h-full", p.inativoEm && "opacity-60 grayscale")}
                     duasLinhas="celular"
                     inicio={<FotoProduto produto={p} />}
-                    titulo={p.nome}
+                    titulo={nomeComCodigo(p)}
                     meta={`${p.categoria} · mín. ${p.minimo} · ${moeda(precoSugerido(p.custo, p.margem))}`}
-                    meta2={fornecedor(p.fornecedorId)}
+                    meta2={
+                      p.inativoEm ? (
+                        <Selo tom="neutro">Inativo desde {diaMes(p.inativoEm)}</Selo>
+                      ) : (
+                        fornecedor(p.fornecedorId)
+                      )
+                    }
                     fim={
                       <div className="flex flex-col items-end">
                         <span className={cx("num text-2xl", st === "repor" ? "text-atrasado" : "text-naval")}>

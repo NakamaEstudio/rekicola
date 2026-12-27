@@ -43,12 +43,13 @@ import {
   type Escala,
   type Movimentacao,
   type Periodo,
+  type OrdemRanking,
 } from "@/lib/dados/relatorios";
 import type { Produto } from "@/lib/dados/tipos";
 import { type DataISO, dataCurta, diaMes, diasEntre, mesAno, somarDias } from "@/lib/domain/datas";
 import { contem } from "@/lib/busca";
 import { statusEstoque, type StatusEstoque } from "@/lib/domain/estoque";
-import { moeda, moedaCurta, NOME_FORMA } from "@/lib/formato";
+import { moeda, moedaCurta, NOME_FORMA, nomeComCodigo, pct } from "@/lib/formato";
 import { BarraEmpilhada, COR_FORMA, COR_RECEBIDO, COR_VENDIDO, Colunas, eixoReais, partesPorForma, Ranking } from "../graficos";
 import { AvatarCliente, FotoProduto } from "../imagens";
 import { Busca, CabecalhoPagina, FaixaRolavel, Indicador, Painel, PainelLista } from "../ds";
@@ -353,12 +354,44 @@ function Vazio({ children }: { children: ReactNode }) {
 /** Link de linha de lista: área de toque grande e realce no hover. */
 const LINK_LINHA = "group pressiona -mx-2 block rounded-2xl px-2 py-2 hover:bg-fundo";
 
+/** Ordem dos rankings: valor, quantidade ou margem real (rodada de 22/12). */
+function ChipsOrdem({
+  valor,
+  aoMudar,
+  quantidade,
+}: {
+  valor: OrdemRanking;
+  aoMudar: (o: OrdemRanking) => void;
+  /** Como a quantidade se chama aqui: "Mais pedidos", "Mais unidades". */
+  quantidade: string;
+}) {
+  const opcoes: [OrdemRanking, string][] = [
+    ["valor", "Maior valor"],
+    ["quantidade", quantidade],
+    ["margem", "Maior margem"],
+  ];
+  return (
+    <FaixaRolavel>
+      {opcoes.map(([o, nome]) => (
+        <Chip key={o} ativo={valor === o} onClick={() => aoMudar(o)}>
+          {nome}
+        </Chip>
+      ))}
+    </FaixaRolavel>
+  );
+}
+
+/** A linha de baixo da ordem por margem: de onde o percentual saiu. */
+const lucroSobreCusto = (l: { lucro: number; custo: number }) =>
+  l.custo > 0 ? `Lucro ${moeda(l.lucro)} sobre custo de ${moeda(l.custo)}` : "Sem custo cadastrado";
+
 /* H2 ---------------------------------------------------------------- */
 
 function RelClientes({ periodo }: PropsRel) {
   const { estado } = useLoja();
   const { de, ate } = periodo.periodo;
-  const linhas = useMemo(() => topClientes(estado, { de, ate }), [estado, de, ate]);
+  const [ordem, setOrdem] = useState<OrdemRanking>("valor");
+  const linhas = useMemo(() => topClientes(estado, { de, ate }, undefined, ordem), [estado, de, ate, ordem]);
   const [todos, setTodos] = useState(false);
   const total = linhas.reduce((s, l) => s + l.valor, 0);
   const pedidos = linhas.reduce((s, l) => s + l.pedidos, 0);
@@ -370,7 +403,12 @@ function RelClientes({ periodo }: PropsRel) {
         <Indicador rotulo="Clientes" valor={<NumeroVivo valor={linhas.length} formatar={(v) => String(Math.round(v))} />} linha="compraram" />
       </Bloco>
       <Bloco i={2}>
-        <PainelLista sempreCaixa tituloOculto titulo="Do maior para o menor">
+        <PainelLista
+          sempreCaixa
+          tituloOculto
+          titulo="Do maior para o menor"
+          filtros={<ChipsOrdem valor={ordem} aoMudar={setOrdem} quantidade="Mais pedidos" />}
+        >
           <Ranking
             vazio="Ninguém comprou"
             linhas={visiveis.map((l, i) => ({
@@ -381,9 +419,17 @@ function RelClientes({ periodo }: PropsRel) {
                   {l.cliente.nome}
                 </>
               ),
-              sub: `${plural(l.pedidos, "pedido", "pedidos")} · última ${diaMes(l.ultima)}`,
-              valor: l.valor,
-              texto: moedaCurta(l.valor),
+              sub:
+                ordem === "margem"
+                  ? lucroSobreCusto(l)
+                  : `${ordem === "quantidade" ? moedaCurta(l.valor) : plural(l.pedidos, "pedido", "pedidos")} · última ${diaMes(l.ultima)}`,
+              valor: ordem === "margem" ? Math.max(0, l.margem) : ordem === "quantidade" ? l.pedidos : l.valor,
+              texto:
+                ordem === "margem"
+                  ? l.custo > 0 ? pct(l.margem) : "—"
+                  : ordem === "quantidade"
+                    ? plural(l.pedidos, "pedido", "pedidos")
+                    : moedaCurta(l.valor),
               href: `/clientes/ficha?id=${l.cliente.id}`,
             }))}
             renderLinha={(l, conteudo) => (
@@ -409,7 +455,8 @@ function RelClientes({ periodo }: PropsRel) {
 function RelProdutos({ periodo }: PropsRel) {
   const { estado } = useLoja();
   const { de, ate } = periodo.periodo;
-  const linhas = useMemo(() => topProdutos(estado, { de, ate }), [estado, de, ate]);
+  const [ordem, setOrdem] = useState<OrdemRanking>("quantidade");
+  const linhas = useMemo(() => topProdutos(estado, { de, ate }, undefined, ordem), [estado, de, ate, ordem]);
   const [todos, setTodos] = useState(false);
   const unidades = linhas.reduce((s, l) => s + l.qtd, 0);
   const visiveis = todos ? linhas : linhas.slice(0, 15);
@@ -420,7 +467,12 @@ function RelProdutos({ periodo }: PropsRel) {
         <Indicador rotulo="Produtos" valor={<NumeroVivo valor={linhas.length} formatar={(v) => String(Math.round(v))} />} linha="diferentes" />
       </Bloco>
       <Bloco i={2}>
-        <PainelLista sempreCaixa tituloOculto titulo="Por quantidade">
+        <PainelLista
+          sempreCaixa
+          tituloOculto
+          titulo="Produtos mais vendidos"
+          filtros={<ChipsOrdem valor={ordem} aoMudar={setOrdem} quantidade="Mais unidades" />}
+        >
           <Ranking
             vazio="Nada vendido"
             linhas={visiveis.map((l, i) => ({
@@ -428,12 +480,15 @@ function RelProdutos({ periodo }: PropsRel) {
               rotulo: (
                 <>
                   <span className="num mr-2 text-suave">{i + 1}</span>
-                  {l.nome}
+                  {nomeComCodigo(l)}
                 </>
               ),
-              sub: `${moedaCurta(l.valor)} · ${plural(l.clientes, "cliente", "clientes")}${l.produtoId ? "" : " · fora da lista"}`,
-              valor: l.qtd,
-              texto: `${l.qtd} un`,
+              sub:
+                ordem === "margem"
+                  ? lucroSobreCusto(l)
+                  : `${ordem === "valor" ? `${l.qtd} un` : moedaCurta(l.valor)} · ${plural(l.clientes, "cliente", "clientes")}${l.produtoId ? "" : " · fora da lista"}`,
+              valor: ordem === "margem" ? Math.max(0, l.margem) : ordem === "valor" ? l.valor : l.qtd,
+              texto: ordem === "margem" ? (l.custo > 0 ? pct(l.margem) : "—") : ordem === "valor" ? moedaCurta(l.valor) : `${l.qtd} un`,
               href: l.produtoId ? hrefRelatorio("produto", periodo.codigo, `&id=${l.produtoId}`) : undefined,
             }))}
             renderLinha={(l, conteudo) =>
@@ -855,6 +910,7 @@ function RelEstoque({ periodo }: PropsRel) {
   const reduzir = useReducedMotion();
   const [filtro, setFiltro] = useState<StatusEstoque | "todos">("todos");
   const linhas = estado.produtos
+    .filter((p) => !p.inativoEm)
     .map((p) => ({ p, st: statusEstoque(p.estoque, p.minimo) }))
     .sort(
       (a, b) =>
@@ -906,7 +962,7 @@ function RelEstoque({ periodo }: PropsRel) {
                       <div className="flex min-w-0 items-center gap-4">
                         <FotoProduto produto={p} tamanho={40} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-tinta">{p.nome}</p>
+                          <p className="truncate font-semibold text-tinta">{nomeComCodigo(p)}</p>
                           <p className="truncate text-sm text-suave">
                             <span className={cx("num", COR_STATUS[st].texto)}>{p.estoque}</span> no estoque · mínimo {p.minimo}
                           </p>
@@ -988,7 +1044,7 @@ function RelProduto({ periodo, id }: PropsRel) {
                   >
                     <FotoProduto produto={p} tamanho={40} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-tinta">{p.nome}</span>
+                      <span className="block truncate text-sm font-semibold text-tinta">{nomeComCodigo(p)}</span>
                       <span className="block truncate text-xs text-suave">
                         Código {p.sku} · {p.estoque} no estoque
                       </span>
@@ -1033,7 +1089,7 @@ function EscolherProduto({ periodo, aoEscolher }: { periodo: ValorPeriodo; aoEsc
                   >
                     <FotoProduto produto={p} tamanho={40} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-tinta">{p.nome}</span>
+                      <span className="block truncate font-semibold text-tinta">{nomeComCodigo(p)}</span>
                       <span className="block truncate text-sm text-suave">
                         {qtd ? `${qtd} vendidas · ` : ""}{p.estoque} no estoque
                       </span>
@@ -1075,7 +1131,7 @@ function Movimento({ produto, periodo }: { produto: Produto; periodo: ValorPerio
         <div className="flex min-w-0 items-center gap-4">
           <FotoProduto produto={produto} tamanho={56} />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 font-titulo text-xl font-bold text-naval">{produto.nome}</p>
+            <p className="line-clamp-2 font-titulo text-xl font-bold text-naval">{nomeComCodigo(produto)}</p>
             <p className="truncate text-sm text-suave">
               Código {produto.sku} · {produto.categoria}
               {fornecedor ? ` · ${fornecedor}` : ""}

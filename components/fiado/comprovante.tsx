@@ -18,13 +18,16 @@ type Props = {
   /** As compras em aberto depois de abater este pagamento (R31). */
   compras: CompraAberta[];
   resta: number;
+  /** 2.5: crédito do cliente depois deste pagamento. */
+  creditoTotal?: number;
 };
 
 /** Só as compras em que este pagamento mexeu. */
 const abatidas = (compras: CompraAberta[]) => compras.filter((c) => c.aberto < c.total);
 const situacao = (c: CompraAberta) => (c.aberto === 0 ? "paga" : `falta ${moeda(c.aberto)}`);
 
-export function textoComprovante({ pagamento: p, nomeCliente, compras, resta }: Props) {
+export function textoComprovante({ pagamento: p, nomeCliente, compras, resta, creditoTotal = 0 }: Props) {
+  const credito = p.credito ?? 0;
   return [
     `*Comprovante de pagamento Rekicola* · ${dataComAno(p.data)}`,
     nomeCliente,
@@ -34,13 +37,16 @@ export function textoComprovante({ pagamento: p, nomeCliente, compras, resta }: 
     "",
     ...abatidas(compras).map((c) => `Compra de ${dataComAno(c.data)}: ${situacao(c)}`),
     resta > 0 ? `Ainda em aberto: ${moeda(resta)}` : "Conta zerada",
+    ...(credito > 0 ? [`*Ficou de crédito: ${moeda(credito)}*`] : []),
+    ...(creditoTotal > credito ? [`Crédito para a próxima compra: ${moeda(creditoTotal)}`] : []),
     "",
     "_Documento sem valor fiscal_",
   ].join("\n");
 }
 
 export function Comprovante({ whatsapp, ...props }: Props & { whatsapp: string }) {
-  const { pagamento: p, nomeCliente, compras, resta } = props;
+  const { pagamento: p, nomeCliente, compras, resta, creditoTotal = 0 } = props;
+  const credito = p.credito ?? 0;
   const papel = useRef<HTMLElement>(null);
   return (
     <div className="flex w-full flex-col gap-4">
@@ -70,6 +76,15 @@ export function Comprovante({ whatsapp, ...props }: Props & { whatsapp: string }
         <p className="mt-1 text-xs text-suave">
           {NOME_FORMA[p.forma]} · {resta > 0 ? `ainda em aberto ${moeda(resta)}` : "conta zerada"}
         </p>
+        {credito > 0 && (
+          <div className="mt-2 flex justify-between border-t border-linha pt-2">
+            <span className="font-semibold">Ficou de crédito</span>
+            <span className="num text-turquesa-700">{moeda(credito)}</span>
+          </div>
+        )}
+        {creditoTotal > credito && (
+          <p className="mt-1 text-xs text-suave">Crédito para a próxima compra: {moeda(creditoTotal)}</p>
+        )}
       </article>
       <div className="grid grid-cols-2 gap-2">
         <a

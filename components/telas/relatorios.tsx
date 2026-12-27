@@ -9,7 +9,7 @@ import { resumoFiado } from "@/lib/dados/consultas";
 import { useLoja } from "@/lib/dados/loja";
 import { resumoDoPeriodo, topClientes, topProdutos, vendasPorForma } from "@/lib/dados/relatorios";
 import { statusEstoque } from "@/lib/domain/estoque";
-import { moedaCurta, NOME_FORMA } from "@/lib/formato";
+import { moedaCurta, NOME_FORMA, nomeComCodigo } from "@/lib/formato";
 import { CabecalhoPagina } from "../ds";
 import { COR_FORMA } from "../graficos";
 import { Ir } from "../nav";
@@ -45,7 +45,7 @@ export function TelaRelatorios() {
     const produtos = topProdutos(estado, p, 1);
     const formas = vendasPorForma(estado, p);
     const fiado = resumoFiado(estado, hoje);
-    const st = estado.produtos.map((x) => statusEstoque(x.estoque, x.minimo));
+    const st = estado.produtos.filter((x) => !x.inativoEm).map((x) => statusEstoque(x.estoque, x.minimo));
     return {
       resumo,
       topCliente: clientes.at(0),
@@ -79,7 +79,7 @@ export function TelaRelatorios() {
     ),
     produtos: previa.topProduto ? (
       <Previa
-        valor={<span className="font-sans text-base font-semibold text-tinta">{previa.topProduto.nome}</span>}
+        valor={<span className="font-sans text-base font-semibold text-tinta">{nomeComCodigo(previa.topProduto)}</span>}
         linha={
           <>
             <NumeroVivo valor={previa.topProduto.qtd} formatar={(v) => `${Math.round(v)} un`} className="font-semibold text-naval" />{" "}
@@ -134,7 +134,7 @@ export function TelaRelatorios() {
     produto: previa.topProduto?.produtoId ? (
       <Previa
         rotulo="Mais saiu"
-        valor={<span className="font-sans text-base font-semibold text-tinta">{previa.topProduto.nome}</span>}
+        valor={<span className="font-sans text-base font-semibold text-tinta">{nomeComCodigo(previa.topProduto)}</span>}
       />
     ) : previa.topProduto ? (
       <p className="truncate text-sm text-suave">Buscar produto</p>

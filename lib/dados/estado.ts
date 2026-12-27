@@ -25,9 +25,10 @@ import {
   type Venda,
 } from "./tipos";
 import type { DataISO } from "../domain/datas";
+import type { Repeticao } from "../domain/rotas";
 
 /** Sobe quando o formato muda: o aparelho descarta o estado antigo. */
-export const VERSAO = 7;
+export const VERSAO = 8;
 
 export type Estado = {
   versao: typeof VERSAO;
@@ -74,6 +75,8 @@ export type Acao =
   // Rotas (A0, A8). Os clientes marcados passam para esta rota (R01, R02)
   | { tipo: "salvar_rota"; rota: Rota; clienteIds: string[] }
   | { tipo: "excluir_rota"; rotaId: string }
+  // R03: mudar ou pular uma data (só esta, esta e as próximas ou todas); a conta é de `mudarData`
+  | { tipo: "mudar_data_rota"; rotaId: string; repeticao: Repeticao }
   | { tipo: "salvar_venda"; venda: Venda; faltou: string[] }
   | { tipo: "cancelar_venda"; vendaId: string; motivo: string }
   | { tipo: "receber"; pagamento: PagamentoFiado }
@@ -90,6 +93,9 @@ export type Acao =
   // Estoque (D2, D3, D4)
   | { tipo: "novo_produto"; produto: Produto; data: DataISO }
   | { tipo: "editar_produto"; produto: Produto }
+  /** Inativo some da venda, do estoque e dos avisos; o histórico continua. */
+  | { tipo: "inativar_produto"; produtoId: string; data: DataISO }
+  | { tipo: "reativar_produto"; produtoId: string }
   | {
       tipo: "dar_entrada";
       data: DataISO;
@@ -121,7 +127,7 @@ export type Acao =
     }
   | { tipo: "desfazer_nf"; origem: EmissaoNF["origem"]; origemId: string }
   // Ajustes (I2, I3)
-  | { tipo: "salvar_config"; config: Partial<Pick<Configuracao, "empresa" | "contador" | "taxa">> }
+  | { tipo: "salvar_config"; config: Partial<Pick<Configuracao, "empresa" | "contador" | "taxa" | "imposto">> }
   | { tipo: "convidar"; convite: Convite }
   | { tipo: "tirar_convite"; id: string }
   | { tipo: "passo_inicio"; passo: PassoInicio; pronto: boolean }
@@ -146,6 +152,7 @@ export const GRAVAM: ReadonlySet<Acao["tipo"]> = new Set<Acao["tipo"]>([
   "tirar_hoje",
   "salvar_rota",
   "excluir_rota",
+  "mudar_data_rota",
   "salvar_venda",
   "cancelar_venda",
   "receber",
@@ -160,6 +167,8 @@ export const GRAVAM: ReadonlySet<Acao["tipo"]> = new Set<Acao["tipo"]>([
   "chamar_de_volta",
   "novo_produto",
   "editar_produto",
+  "inativar_produto",
+  "reativar_produto",
   "dar_entrada",
   "ajustar_estoque",
   "nova_categoria",
@@ -244,6 +253,8 @@ function aplicar(e: Estado, a: Acao, idem: string): Estado {
         ),
       };
     }
+    case "mudar_data_rota":
+      return { ...e, rotas: e.rotas.map((r) => (r.id === a.rotaId ? { ...r, repeticao: a.repeticao } : r)) };
     case "excluir_rota":
       // Não apaga: o dia aberto e os fechados apontam para ela
       return {
@@ -454,9 +465,19 @@ function aplicar(e: Estado, a: Acao, idem: string): Estado {
       return {
         ...e,
         categorias,
-        produtos: e.produtos.map((x) => (x.id === p.id ? { ...p, estoque: x.estoque } : x)),
+        produtos: e.produtos.map((x) => (x.id === p.id ? { ...p, estoque: x.estoque, inativoEm: x.inativoEm } : x)),
       };
     }
+    case "inativar_produto":
+      return {
+        ...e,
+        produtos: e.produtos.map((x) => (x.id === a.produtoId && !x.inativoEm ? { ...x, inativoEm: a.data } : x)),
+      };
+    case "reativar_produto":
+      return {
+        ...e,
+        produtos: e.produtos.map((x) => (x.id === a.produtoId ? { ...x, inativoEm: undefined } : x)),
+      };
     case "dar_entrada": {
       const itens = a.itens.filter((i) => i.qtd > 0 && e.produtos.some((p) => p.id === i.produtoId));
       if (itens.length === 0) return e;

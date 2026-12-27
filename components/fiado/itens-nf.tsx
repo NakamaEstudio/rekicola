@@ -78,7 +78,6 @@ export function CaixaItensNF({
               const n = chaves.filter((c) => marcados.has(c)).length;
               const estado = n === 0 ? "nenhum" : n === chaves.length ? "todos" : "alguns";
               const aberto = abertos.has(p.venda.id);
-              const valor = arredondar(p.itens.reduce((s, i) => s + i.valor, 0));
               return (
                 <li key={p.venda.id}>
                   <div className="flex items-center gap-2 px-2">
@@ -105,8 +104,13 @@ export function CaixaItensNF({
                           Pedido {numeroPedido(p.venda.id)} · {diaMes(p.venda.data)}
                         </span>
                         <span className="block truncate text-xs text-suave">
-                          <span className="num">{p.itens.length}</span>{" "}
-                          {p.itens.length === 1 ? "produto" : "produtos"} · <span className="num">{moeda(valor)}</span>
+                          {/* 2.3: quanto do pedido ainda falta pagar, na frente */}
+                          <span className="font-semibold text-tinta">
+                            Falta <span className="num">{moeda(p.aberto)}</span> de{" "}
+                            <span className="num">{moeda(p.venda.total)}</span>
+                          </span>{" "}
+                          · <span className="num">{p.itens.length}</span>{" "}
+                          {p.itens.length === 1 ? "produto" : "produtos"}
                           {n > 0 && (
                             <>
                               {" "}· <span className="font-semibold text-turquesa-700">{n} {n === 1 ? "marcado" : "marcados"}</span>

@@ -21,7 +21,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { diaMes, dataCurta, haQuanto, mesAno, somarDias } from "@/lib/domain/datas";
 import { textoRepeticao } from "@/lib/domain/rotas";
 import { tipoDocumento } from "@/lib/domain/enderecos";
-import { linkMapa, linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, oi } from "@/lib/formato";
+import { linkMapa, linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, nomeComCodigo, oi } from "@/lib/formato";
 import { FolhaCliente } from "../clientes/form-cliente";
 import { AvatarCliente } from "../imagens";
 import { CartaoNota, NovaNota } from "../clientes/notas";
@@ -127,11 +127,18 @@ function Ficha({ id }: { id: string | null }) {
         <motion.section {...entrada(2, reduzir)} className="cartao flex flex-col gap-6 p-4 lg:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-sm text-suave">{fiado.saldo > 0 ? "Deve" : "Fiado"}</p>
+              <p className="text-sm text-suave">{fiado.saldo > 0 ? "Deve" : fiado.credito > 0 ? "Crédito" : "Fiado"}</p>
               {fiado.saldo > 0 ? (
                 <p className={cx("num text-4xl", atrasado ? "text-atrasado" : "text-naval")}>
                   <NumeroVivo valor={fiado.saldo} formatar={moeda} />
                 </p>
+              ) : fiado.credito > 0 ? (
+                <>
+                  <p className="num text-4xl text-turquesa-700">
+                    <NumeroVivo valor={fiado.credito} formatar={moeda} />
+                  </p>
+                  <p className="text-sm text-suave">Pagou a mais: abate na próxima compra</p>
+                </>
               ) : (
                 <p className="num text-4xl text-turquesa-700">Em dia</p>
               )}
@@ -365,6 +372,11 @@ function Ficha({ id }: { id: string | null }) {
             ) : confirmarInativo ? (
               <div className="cartao flex flex-col gap-4 p-4">
                 <p className="text-sm text-tinta">Sai da rota e vai para Inativos</p>
+                {fiado.credito > 0 && (
+                  <p className="text-sm font-semibold text-atrasado" role="alert">
+                    Este cliente tem {moeda(fiado.credito)} de crédito guardado.
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <Botao variante="contorno" className="flex-1" onClick={() => setConfirmarInativo(false)}>
                     Cancelar
@@ -456,7 +468,7 @@ function Evento({ ev }: { ev: EventoFicha }) {
             {ev.status === "parcial" ? ` · falta ${moeda(ev.aberto)}` : ""}
             {ev.status === "cancelado" && v.motivoCancelamento ? ` · ${v.motivoCancelamento}` : ""}
           </span>
-          <span className="block truncate">{v.itens.map((i) => `${i.qtd}× ${i.nome}`).join(", ")}</span>
+          <span className="block truncate">{v.itens.map((i) => `${i.qtd}× ${nomeComCodigo(i)}`).join(", ")}</span>
         </>
       );
       fim = <Selo tom={vencido ? "atrasado" : STATUS[ev.status].tom}>{vencido ? "Atrasado" : STATUS[ev.status].texto}</Selo>;

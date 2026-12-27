@@ -13,7 +13,7 @@ Valem sobre qualquer trecho abaixo que diga diferente.
 |---|---|
 | Abrir o app | Precisa de sinal. Abrir já sem sinal fica para a F7. Quem já está com o app aberto e perde o sinal continua trabalhando (fila). |
 | Login | E-mail e senha. WhatsApp fica para depois. |
-| Rota do dia | O app sugere pelo calendário e o Renato pode trocar. Desde 21/12 a repetição é estruturada (`repete` + `inicio`), então as quinzenais e mensais também são sugeridas; antes ele as escolhia à mão. |
+| Rota do dia | O app sugere pelo calendário e o Renato pode trocar. A repetição é estruturada, então as quinzenais e mensais também são sugeridas. Desde a rodada de 22/12 o banco guarda a `Repeticao` inteira (regra, fim, exceções e regras anteriores) em `rotas.repeticao` (jsonb); quem faz a conta é o app (`aconteceEm`). |
 | NF | Dono, administração e contadora marcam. |
 | Convites | Dono e administração. |
 | Demonstração | Um branch separado na Vercel com os dados de exemplo no aparelho, **sem Supabase**. É o modo `local` de `lib/config.ts`, que não precisa de nenhuma chave. |
@@ -58,6 +58,7 @@ O SQL é a fonte da verdade; aqui ficam só as escolhas.
 | `supabase/migrations/20261220000001_esquema.sql` | 18 tabelas |
 | `supabase/migrations/20261220000002_acesso.sql` | leitura por empresa, bloqueio de escrita direta, convite vira perfil |
 | `supabase/migrations/20261220000003_funcoes.sql` | `aplicar` (escrita) e `estado_inicial` (leitura) |
+| `supabase/migrations/20261227000001_rodada_2212.sql` | rodada de 22/12: produto inativo, imposto de Ajustes, valor da nota e crédito na venda e no recebimento, pin do mapa, repetição nova das rotas (`mudar_data_rota`). Traz `aplicar` e `estado_inicial` inteiras de novo; são as que valem |
 | `supabase/empresa-rekicola.sql` | cria a empresa e os três convites (e-mails de mentira) |
 | `supabase/banco.test.ts` | testes, junto com `npm test` |
 
@@ -180,7 +181,7 @@ Cada fase deixa o app funcionando. O padrão continua `DADOS=local` até a F4 se
 - Todo tipo em `GRAVAM` tem uma escrita correspondente.
 
 **O que o usuário faz à mão no painel do Supabase:**
-1. SQL Editor: rodar as migrations 01→03, depois `empresa-rekicola.sql`, trocando os e-mails ali mesmo.
+1. SQL Editor: rodar as quatro migrations na ordem do nome, depois `empresa-rekicola.sql`, trocando os e-mails ali mesmo.
 2. Authentication → Users → Add user (auto-confirm) para cada uma das três pessoas, **depois** de inserir os convites.
 3. URL Configuration:
    - Site URL: o endereço de produção.
@@ -202,6 +203,6 @@ Cada fase deixa o app funcionando. O padrão continua `DADOS=local` até a F4 se
 
 - lib/dados/loja.tsx
 - lib/dados/estado.ts
-- supabase/migrations/20261220000003_funcoes.sql e supabase/banco.test.ts
+- supabase/migrations/20261227000001_rodada_2212.sql (`aplicar` e `estado_inicial` que valem) e supabase/banco.test.ts
 - lib/dados/fila.ts (novo) e lib/dados/supabase/escritas.ts (novo)
 - components/moldura.tsx (com `components/telas/entrar.tsx` e `components/telas/ajustes.tsx`)

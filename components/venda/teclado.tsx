@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import type { Produto } from "@/lib/dados/tipos";
 import { lerEntradaRapida, statusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
-import { moeda } from "@/lib/formato";
+import { moeda, nomeComCodigo } from "@/lib/formato";
 import { cx } from "../ui";
 
 export type Pedido = { produto: Produto; qtd: number; faltou: number };
@@ -88,7 +88,7 @@ export function TecladoCaderno({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
-              <p className="truncate font-medium text-tinta">{produto.nome}</p>
+              <p className="truncate font-medium text-tinta">{nomeComCodigo(produto)}</p>
               <p className="flex flex-wrap items-center gap-x-4 text-sm text-suave">
                 <span>
                   <span className="num text-tinta">{lido.qtd}</span> ×{" "}
@@ -165,7 +165,7 @@ export function TecladoCaderno({
           aria-label="Adicionar item"
         >
           <Plus size={24} strokeWidth={2.5} />
-          {leva === 0 && faltou > 0 ? "Anotar" : "Pôr"}
+          {leva === 0 && faltou > 0 ? "Anotar" : "Adicionar"}
         </button>
         <button
           type="button"

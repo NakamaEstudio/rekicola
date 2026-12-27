@@ -6,7 +6,7 @@
 import { type DataISO, diasEntre, somarDias, somarMeses } from "../domain/datas";
 import { alocarFIFO } from "../domain/fiado";
 import { arredondar, type FormaPagamento } from "../domain/preco";
-import { resumoFiado } from "./consultas";
+import { pagamentosDo, resumoFiado } from "./consultas";
 import type { Estado } from "./estado";
 import type { Cliente, DiaFechado, PagamentoFiado, Venda } from "./tipos";
 import { numeroPedido, valoresDosItens } from "./fiscal";
@@ -60,6 +60,12 @@ export function periodoAnterior(escala: Escala, p: Periodo): Periodo {
 
 const dentro = (d: DataISO, p: Periodo) => d >= p.de && d <= p.ate;
 
+/**
+ * Dinheiro que entrou numa venda paga na hora. O crédito usado não entra de
+ * novo: já contou como recebido no dia em que o cliente pagou a mais.
+ */
+export const pagoNaHora = (v: Venda) => arredondar(v.total - (v.creditoUsado ?? 0));
+
 export function vendasNoPeriodo(e: Estado, p: Periodo): Venda[] {
   return e.vendas.filter((v) => v.status === "ativa" && dentro(v.data, p));
 }
@@ -95,7 +101,7 @@ function abertoPorVenda(e: Estado) {
   }
   const aberto = new Map<string, number>();
   for (const [clienteId, vs] of porCliente) {
-    const pags = e.pagamentos.filter((x) => x.clienteId === clienteId);
+    const pags = pagamentosDo(e, clienteId);
     for (const c of alocarFIFO(
       vs.map((v) => ({ id: v.id, data: v.data, total: v.total, vencimento: v.vencimento ?? v.data })),
       pags,
@@ -135,7 +141,7 @@ export function resumoDoPeriodo(e: Estado, p: Periodo): ResumoPeriodo {
   const vendas = soma(vs.map((v) => v.total));
   const custoProdutos = soma(vs.map((v) => v.custo));
   const lucroVendas = soma(vs.map((v) => v.lucro));
-  const recebidoNaVenda = soma(vs.filter((v) => v.forma !== "fiado").map((v) => v.total));
+  const recebidoNaVenda = soma(vs.filter((v) => v.forma !== "fiado").map(pagoNaHora));
   const recebidoDeFiado = soma(pagamentosNoPeriodo(e, p).map((x) => x.valor));
   const fiados = vs.filter((v) => v.forma === "fiado");
   const aberto = abertoPorVenda(e);
@@ -185,28 +191,60 @@ export function entradaPorForma(e: Estado, p: Periodo): LinhaForma[] {
       const g = pags.filter((x) => x.forma === forma);
       return {
         forma,
-        valor: arredondar(v.reduce((s, x) => s + x.total, 0) + g.reduce((s, x) => s + x.valor, 0)),
+        valor: arredondar(v.reduce((s, x) => s + pagoNaHora(x), 0) + g.reduce((s, x) => s + x.valor, 0)),
         pedidos: v.length + g.length,
       };
     })
     .sort((a, b) => b.valor - a.valor);
 }
 
-export type LinhaCliente = { cliente: Cliente; valor: number; pedidos: number; ultima: DataISO };
+/** Como ordenar os rankings de clientes e de produtos (H2, H3). */
+export type OrdemRanking = "valor" | "quantidade" | "margem";
 
-/** H2: clientes que mais compraram no período, por valor. */
-export function topClientes(e: Estado, p: Periodo, limite?: number): LinhaCliente[] {
+/** Margem real: lucro ÷ custo, já sem imposto, taxa e descontos. */
+const margemReal = (lucro: number, custo: number) => (custo > 0 ? lucro / custo : 0);
+
+function ordenar<T extends { valor: number; margem: number; custo: number }>(
+  lista: T[],
+  ordem: OrdemRanking,
+  quantidade: (l: T) => number,
+) {
+  return lista.sort((a, b) =>
+    ordem === "margem"
+      ? // sem custo não dá para falar em margem: vai para o fim
+        Number(b.custo > 0) - Number(a.custo > 0) || b.margem - a.margem || b.valor - a.valor
+      : ordem === "quantidade"
+        ? quantidade(b) - quantidade(a) || b.valor - a.valor
+        : b.valor - a.valor || quantidade(b) - quantidade(a),
+  );
+}
+
+export type LinhaCliente = {
+  cliente: Cliente;
+  valor: number;
+  pedidos: number;
+  ultima: DataISO;
+  lucro: number;
+  custo: number;
+  margem: number;
+};
+
+/** H2: clientes que mais compraram no período: por valor, por pedidos ou pela margem. */
+export function topClientes(e: Estado, p: Periodo, limite?: number, ordem: OrdemRanking = "valor"): LinhaCliente[] {
   const mapa = new Map<string, LinhaCliente>();
   for (const v of vendasNoPeriodo(e, p)) {
     const c = e.clientes.find((x) => x.id === v.clienteId);
     if (!c) continue;
-    const atual = mapa.get(c.id) ?? { cliente: c, valor: 0, pedidos: 0, ultima: v.data };
+    const atual = mapa.get(c.id) ?? { cliente: c, valor: 0, pedidos: 0, ultima: v.data, lucro: 0, custo: 0, margem: 0 };
     atual.valor = arredondar(atual.valor + v.total);
+    atual.lucro = arredondar(atual.lucro + v.lucro);
+    atual.custo = arredondar(atual.custo + v.custo);
+    atual.margem = margemReal(atual.lucro, atual.custo);
     atual.pedidos += 1;
     if (v.data > atual.ultima) atual.ultima = v.data;
     mapa.set(c.id, atual);
   }
-  const lista = [...mapa.values()].sort((a, b) => b.valor - a.valor);
+  const lista = ordenar([...mapa.values()], ordem, (l) => l.pedidos);
   return limite ? lista.slice(0, limite) : lista;
 }
 
@@ -218,27 +256,38 @@ export type LinhaProduto = {
   qtd: number;
   valor: number;
   clientes: number;
+  lucro: number;
+  custo: number;
+  margem: number;
 };
 
-/** H3: produtos mais vendidos no período, por quantidade (valor já com desconto). */
-export function topProdutos(e: Estado, p: Periodo, limite?: number): LinhaProduto[] {
+/**
+ * H3: produtos mais vendidos no período: por quantidade, por valor ou pela
+ * margem. O lucro de cada item é a parte dele no que ficou da venda (sem
+ * imposto, taxa e desconto) menos o custo dele.
+ */
+export function topProdutos(e: Estado, p: Periodo, limite?: number, ordem: OrdemRanking = "quantidade"): LinhaProduto[] {
   const mapa = new Map<string, LinhaProduto & { quem: Set<string> }>();
   for (const v of vendasNoPeriodo(e, p)) {
     const valores = valoresDosItens(v);
+    // O que ficou da venda para a Rekicola, repartido pelo peso de cada item
+    const fica = v.total > 0 ? (v.lucro + v.custo) / v.total : 0;
     v.itens.forEach((i, n) => {
       const chave = i.produtoId ?? `fora:${i.nome.toLowerCase()}`;
       const atual =
         mapa.get(chave) ??
-        { chave, produtoId: i.produtoId, sku: i.sku, nome: i.nome, qtd: 0, valor: 0, clientes: 0, quem: new Set<string>() };
+        { chave, produtoId: i.produtoId, sku: i.sku, nome: i.nome, qtd: 0, valor: 0, clientes: 0, lucro: 0, custo: 0, margem: 0, quem: new Set<string>() };
       atual.qtd += i.qtd;
       atual.valor = arredondar(atual.valor + valores[n]);
+      atual.custo = arredondar(atual.custo + i.qtd * i.custo);
+      atual.lucro = arredondar(atual.lucro + valores[n] * fica - i.qtd * i.custo);
       atual.quem.add(v.clienteId);
       mapa.set(chave, atual);
     });
   }
   const lista = [...mapa.values()]
-    .map(({ quem, ...l }) => ({ ...l, clientes: quem.size }))
-    .sort((a, b) => b.qtd - a.qtd || b.valor - a.valor);
+    .map(({ quem, ...l }) => ({ ...l, clientes: quem.size, margem: margemReal(l.lucro, l.custo) }));
+  ordenar(lista, ordem, (l) => l.qtd);
   return limite ? lista.slice(0, limite) : lista;
 }
 

@@ -5,7 +5,7 @@ import {
   somarMeses,
   vencimentoPadrao,
 } from "./datas";
-import { calcularVenda, margemDoPreco, precoSugerido } from "./preco";
+import { calcularVenda, limiteDeDesconto, margemDoPreco, precoSugerido } from "./preco";
 import { alocarFIFO, situacaoFiado, ultimoZerado } from "./fiado";
 import { situacaoCliente } from "./clientes";
 import { lerEntradaRapida, statusEstoque } from "./estoque";
@@ -43,8 +43,12 @@ describe("preço e lucro", () => {
       desconto: 12,
       base: 108,
       imposto: 10.8, // 108 × 10%
+      valorNota: 0,
+      creditoUsado: 0,
       taxa: 17.82, // 118,80 × 15%
       total: 136.62,
+      aPagar: 136.62,
+      descontoCortado: false,
       custo: 100,
       lucro: 8, // 108 − 100
       margem: 0.08,
@@ -96,6 +100,76 @@ describe("preço e lucro", () => {
     expect(margemDoPreco(12, 10)).toBeCloseTo(0.2, 10);
     expect(margemDoPreco(10, 12)).toBeLessThan(0);
     expect(margemDoPreco(10, 0)).toBe(0);
+  });
+});
+
+// Seção 5 do doc "Ajustes do sistema Rekicola: rodada pós-reunião de 22/12":
+// somar por cima, imposto 10% e taxa 10%. São o critério de pronto.
+describe("casos de teste da rodada de 22/12", () => {
+  const p57 = { qtd: 1, preco: 74.4, custo: 62 };
+  const venda = (o: Partial<Parameters<typeof calcularVenda>[1]>, itens = [p57]) =>
+    calcularVenda(itens, { forma: "dinheiro", documento: "sem_nota", taxa: 0.1, imposto: 0.1, ...o });
+  const linha = (r: ReturnType<typeof calcularVenda>) => [r.imposto, r.taxa, r.aPagar, r.lucro];
+
+  it("dinheiro sem nota: com e sem o desconto da nota (1.6)", () => {
+    expect(linha(venda({}))).toEqual([0, 0, 74.4, 12.4]);
+    const cheio = venda({ cobrarValorDaNota: true });
+    expect(linha(cheio)).toEqual([0, 0, 81.84, 19.84]);
+    expect(cheio.valorNota).toBe(7.44); // aparece como "Valor da nota (sem emissão)", nunca como imposto
+  });
+
+  it("nota fiscal no dinheiro, no cartão e no boleto", () => {
+    expect(linha(venda({ documento: "nf" }))).toEqual([7.44, 0, 81.84, 12.4]);
+    expect(linha(venda({ documento: "nf", forma: "cartao" }))).toEqual([7.44, 8.18, 90.02, 12.4]);
+    expect(linha(venda({ documento: "nf", forma: "boleto" }))).toEqual([7.44, 8.18, 90.02, 12.4]);
+  });
+
+  it("três produtos, com o preço da 57 mudado para R$ 93,00", () => {
+    const itens = [
+      { qtd: 1, preco: 93, custo: 62 },
+      { qtd: 1, preco: 27.5, custo: 22 },
+      { qtd: 12, preco: 8.84, custo: 6.8 },
+    ];
+    expect(linha(venda({ documento: "nf", forma: "cartao" }, itens))).toEqual([22.66, 24.92, 274.16, 60.98]);
+  });
+
+  it("descontos no cartão com nota: R$ 10, 10% e 30% (prejuízo, e a venda segue)", () => {
+    const cartao = { documento: "nf", forma: "cartao" } as const;
+    expect(linha(venda({ ...cartao, desconto: { tipo: "reais", valor: 10 } }))).toEqual([6.44, 7.08, 77.92, 2.4]);
+    // O doc traz R$ 81,02 nesta linha; arredondando cada linha (regra do 1.1) dá 66,96 + 6,70 + 7,37 = 81,03
+    expect(linha(venda({ ...cartao, desconto: { tipo: "pct", valor: 10 } }))).toEqual([6.7, 7.37, 81.03, 4.96]);
+    const prejuizo = venda({ ...cartao, desconto: { tipo: "pct", valor: 30 } });
+    expect(linha(prejuizo)).toEqual([5.21, 5.73, 63.02, -9.92]);
+    expect(prejuizo.descontoCortado).toBe(false); // o teto é só do dinheiro
+  });
+
+  it("1.5: no dinheiro o desconto vai até imposto + taxa, em % e em R$", () => {
+    const ajustes = { imposto: 0.1, taxa: 0.1 };
+    const cheio = limiteDeDesconto("dinheiro", { ...ajustes, deuDescontoDaNota: false });
+    expect(cheio).toBeCloseTo(0.2, 10);
+    // 1.6: o desconto da nota conta dentro dos 20%
+    expect(limiteDeDesconto("dinheiro", { ...ajustes, deuDescontoDaNota: true })).toBeCloseTo(0.1, 10);
+    for (const f of ["fiado", "pix_pj", "pix_pf", "cheque", "cartao", "boleto"] as const)
+      expect(limiteDeDesconto(f, { ...ajustes, deuDescontoDaNota: false })).toBeUndefined();
+
+    const pct = venda({ cobrarValorDaNota: true, limiteDesconto: cheio, desconto: { tipo: "pct", valor: 25 } });
+    expect([pct.desconto, pct.descontoCortado]).toEqual([14.88, true]);
+    const reais = venda({ cobrarValorDaNota: true, limiteDesconto: cheio, desconto: { tipo: "reais", valor: 20 } });
+    expect([reais.desconto, reais.descontoCortado]).toEqual([14.88, true]);
+    expect(venda({ limiteDesconto: cheio, desconto: { tipo: "pct", valor: 20 } }).descontoCortado).toBe(false);
+  });
+
+  it("2.5: o crédito entra depois do imposto, e a taxa é só sobre o que falta pagar", () => {
+    const r = venda({ documento: "nf", forma: "cartao", credito: 30 });
+    expect(r.imposto).toBe(7.44); // a nota sai sobre o valor inteiro dos produtos
+    expect(r.creditoUsado).toBe(30);
+    expect(r.taxa).toBe(5.18); // (81,84 − 30) × 10%
+    expect(r.total).toBe(87.02);
+    expect(r.aPagar).toBe(57.02);
+    expect(r.lucro).toBe(12.4);
+    // Crédito maior que a venda: usa só o necessário
+    const sobra = venda({ credito: 500 });
+    expect([sobra.creditoUsado, sobra.aPagar]).toEqual([74.4, 0]);
   });
 });
 

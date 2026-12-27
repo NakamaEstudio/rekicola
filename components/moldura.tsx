@@ -47,6 +47,7 @@ import { resumoFiado } from "@/lib/dados/consultas";
 import { filaNF } from "@/lib/dados/fiscal";
 import { statusEstoque } from "@/lib/domain/estoque";
 import { Contador } from "./ds";
+import { AvisoSair } from "./sair";
 import { cx, Folha } from "./ui";
 
 type Item = { href: string; rotulo: string; icone: LucideIcon };
@@ -137,6 +138,7 @@ export function Moldura({ children }: { children: ReactNode }) {
         <BarraInferior menu={menu} caminho={caminho} papel={perfil.papel} />
       )}
       <GradeVisivel />
+      <AvisoSair />
     </div>
   );
 }
@@ -157,7 +159,7 @@ function CabecalhoCelular() {
         <span className="grid size-8 place-items-center rounded-full bg-naval text-xs font-bold text-white">
           {perfil.nome.at(0)}
         </span>
-        {NOME_PAPEL[perfil.papel]}
+        {perfil.nome}
       </button>
       <Folha
         aberta={ajustes}
@@ -322,7 +324,7 @@ function usePendencias(): Record<
     (l) => l.fiado.status === "atrasado",
   ).length;
   const repor = estado.produtos.filter(
-    (p) => statusEstoque(p.estoque, p.minimo) === "repor",
+    (p) => !p.inativoEm && statusEstoque(p.estoque, p.minimo) === "repor",
   ).length;
   const nf = filaNF(estado).filter((x) => x.status === "a_emitir").length;
   return {
@@ -509,7 +511,7 @@ function Ajustes({ aoEscolher }: { aoEscolher?: () => void }) {
               >
                 {p.nome.at(0)}
               </span>
-              {NOME_PAPEL[p.papel]}
+              {p.nome}
             </Ir>
           ))}
         </div>

@@ -1,6 +1,7 @@
 "use client";
 // Ficha do produto: preço, margem e estoque, D4 Ajustar estoque (R48) e a
 // movimentação (entradas, ajustes e vendas), do mais novo para o mais velho.
+import { useNaoSalvo } from "../sair";
 import { Pencil, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
@@ -10,7 +11,7 @@ import type { MotivoAjuste } from "@/lib/dados/tipos";
 import { diaMes } from "@/lib/domain/datas";
 import { statusEstoque } from "@/lib/domain/estoque";
 import { precoSugerido } from "@/lib/domain/preco";
-import { moeda, pct } from "@/lib/formato";
+import { moeda, pct, nomeComCodigo } from "@/lib/formato";
 import { FotoProduto } from "../imagens";
 import { Botao, Chip, ComDica, cx, entrada, Rotulo, Selo } from "../ui";
 import { Campo, Passo } from "./comum";
@@ -42,6 +43,7 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
   const [nota, setNota] = useState("");
   const [ajustou, setAjustou] = useState<number | null>(null);
   const [tudo, setTudo] = useState(false);
+  useNaoSalvo(ajustando && Boolean(p) && (contado !== p?.estoque || motivo !== null || nota.trim() !== ""));
 
   if (!p) return <p className="py-8 text-center text-suave">Produto não encontrado</p>;
 
@@ -107,7 +109,8 @@ export function FichaProduto({ produtoId, aoEditar }: { produtoId: string; aoEdi
         <div className="flex items-start gap-4">
           <FotoProduto produto={p} tamanho={64} />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 font-semibold text-tinta">{p.nome}</p>
+            <p className="line-clamp-2 font-semibold text-tinta">{nomeComCodigo(p)}</p>
+            {p.inativoEm && <Selo tom="neutro">Inativo desde {diaMes(p.inativoEm)}</Selo>}
             <p className="truncate text-sm text-suave">{[p.categoria, p.descricao].filter(Boolean).join(" · ")}</p>
           </div>
         </div>

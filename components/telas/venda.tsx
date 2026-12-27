@@ -15,7 +15,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { useState, ViewTransition } from "react";
+import { useEffect, useState, ViewTransition } from "react";
 import { contem } from "@/lib/busca";
 import { cliente, fiadoDo } from "@/lib/dados/consultas";
 import { novoId } from "@/lib/dados/estado";
@@ -31,11 +31,14 @@ import { diaMes, vencimentoPadrao } from "@/lib/domain/datas";
 import {
   arredondar,
   calcularVenda,
+  limiteDeDesconto,
   margemDoPreco,
   precoSugerido,
   type FormaPagamento,
 } from "@/lib/domain/preco";
-import { lerValor, moeda, NOME_FORMA, pct, pctExato } from "@/lib/formato";
+import { lerValor, moeda, NOME_FORMA, nomeComCodigo, pct, pctExato } from "@/lib/formato";
+import { useNaoSalvo } from "../sair";
+import { SeletorForma } from "../venda/formas";
 import { FolhaCliente } from "../clientes/form-cliente";
 import { AvatarCliente, FotoProduto } from "../imagens";
 import { documentoPadrao, SeletorDocumento } from "../fiado/receber";
@@ -46,7 +49,6 @@ import { PassoRecibo } from "../venda/recibo";
 import { TecladoCaderno, type Pedido } from "../venda/teclado";
 import {
   Botao,
-  Chip,
   ComDica,
   cx,
   entrada,
@@ -73,6 +75,46 @@ const FORMAS: FormaPagamento[] = [
 ];
 
 const virgula = (v: number) => v.toFixed(2).replace(".", ",");
+
+/**
+ * 1.6: como a caixa "Dar o desconto da nota" abre. Marcada = o cliente paga
+ * sem o valor do imposto, como sempre foi. A confirmar com o estúdio.
+ */
+const DESCONTO_DA_NOTA_MARCADO = true;
+
+/** 3.2: venda em andamento guardada no aparelho, uma por cliente. */
+type Rascunho = {
+  linhas: Linha[];
+  faltou: string[];
+  descTipo: "reais" | "pct";
+  descTexto: string;
+  forma: FormaPagamento;
+  documento: DocumentoFiscal;
+  vencimento: string;
+  obsContadora: string;
+  ocultar: boolean;
+  descontoNota: boolean;
+  usarCredito: boolean;
+};
+const chaveRascunho = (clienteId: string) => `rekicola:venda-em-andamento:${clienteId}`;
+
+function lerRascunho(clienteId: string): Rascunho | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(chaveRascunho(clienteId)) ?? "null") as Rascunho | null;
+    return r && Array.isArray(r.linhas) && r.linhas.length > 0 ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarRascunho(clienteId: string, r: Rascunho | null) {
+  try {
+    if (r) localStorage.setItem(chaveRascunho(clienteId), JSON.stringify(r));
+    else localStorage.removeItem(chaveRascunho(clienteId));
+  } catch {
+    // sem espaço no aparelho: a venda segue só na tela
+  }
+}
 
 export function TelaVenda() {
   const params = useSearchParams();
@@ -175,7 +217,9 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   const { estado, agir, hoje } = useLoja();
   const c = cliente(estado, clienteId);
   const fiado = fiadoDo(estado, clienteId, hoje);
-  const { taxa } = estado.config;
+  const { taxa, imposto } = estado.config;
+  // Inativo não aparece no teclado nem na busca; o código continua reservado
+  const produtosAtivos = estado.produtos.filter((p) => !p.inativoEm);
 
   const [etapa, setEtapa] = useState<"itens" | "entrega" | "recibo">("itens");
   const [linhas, setLinhas] = useState<Linha[]>([]);
@@ -191,10 +235,75 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   const [busca, setBusca] = useState(false);
   const [foraLista, setForaLista] = useState(false);
   const [salva, setSalva] = useState<Venda | null>(null);
+  const [descontoNota, setDescontoNota] = useState(DESCONTO_DA_NOTA_MARCADO);
+  const [usarCredito, setUsarCredito] = useState(true);
+  const [bateuNoLimite, setBateuNoLimite] = useState(false);
+  // Venda deste cliente que ficou pela metade: oferece continuar
+  const [anterior, setAnterior] = useState(() => lerRascunho(clienteId));
 
   const itens = linhas.map((l) => l.item);
-  const desconto = { tipo: descTipo, valor: lerValor(descTexto) };
-  const r = calcularVenda(itens, { forma, documento, desconto, taxa });
+  const noFiado = forma === "fiado";
+  // 1.6: só na venda sem nota e paga na hora. No fiado a nota sai no recebimento.
+  const opcaoDaNota = documento === "sem_nota" && !noFiado;
+  // 2.1: no fiado não tem desconto; o preço se negocia no item
+  const desconto = noFiado ? undefined : { tipo: descTipo, valor: lerValor(descTexto) };
+  // 1.5: teto do desconto (só no dinheiro). O desconto da nota conta dentro dele.
+  const tetoDesconto = limiteDeDesconto(forma, { imposto, taxa, deuDescontoDaNota: opcaoDaNota && descontoNota });
+  // 2.5: no fiado o crédito abate sempre primeiro; paga na hora, o Renato escolhe
+  const credito = noFiado || usarCredito ? fiado.credito : 0;
+  const r = calcularVenda(itens, {
+    forma,
+    documento,
+    desconto,
+    taxa,
+    imposto,
+    cobrarValorDaNota: opcaoDaNota && !descontoNota,
+    limiteDesconto: tetoDesconto,
+    credito,
+  });
+
+  // 3.2: com item na venda, sair pede confirmação e o rascunho fica no aparelho
+  const emAndamento = linhas.length > 0 && etapa !== "recibo";
+  useNaoSalvo(emAndamento);
+  useEffect(() => {
+    if (etapa === "recibo") return;
+    if (linhas.length === 0) return;
+    guardarRascunho(clienteId, {
+      linhas, faltou, descTipo, descTexto, forma, documento, vencimento, obsContadora, ocultar, descontoNota, usarCredito,
+    });
+  }, [clienteId, etapa, linhas, faltou, descTipo, descTexto, forma, documento, vencimento, obsContadora, ocultar, descontoNota, usarCredito]);
+
+  function continuarAnterior(a: Rascunho) {
+    // Produto que saiu de linha ou mudou de custo: vale o cadastro de agora
+    setLinhas(
+      a.linhas.filter((l) => !l.item.produtoId || produtosAtivos.some((p) => p.id === l.item.produtoId)),
+    );
+    setFaltou(a.faltou ?? []);
+    setDescTipo(a.descTipo);
+    setDescTexto(a.descTexto ?? "");
+    setForma(a.forma);
+    setDocumento(a.documento);
+    if (a.vencimento >= hoje) setVencimento(a.vencimento);
+    setObsContadora(a.obsContadora ?? "");
+    setOcultar(Boolean(a.ocultar));
+    setDescontoNota(a.descontoNota ?? DESCONTO_DA_NOTA_MARCADO);
+    setUsarCredito(a.usarCredito ?? true);
+    setAnterior(null);
+  }
+
+  function mudarDesconto(texto: string) {
+    if (tetoDesconto !== undefined && r.produtos > 0) {
+      const teto = descTipo === "pct" ? Math.round(tetoDesconto * 10000) / 100 : arredondar(r.produtos * tetoDesconto);
+      if (lerValor(texto) > teto) {
+        // O campo não aceita acima do teto: fica no teto e mostra o limite
+        setDescTexto(descTipo === "pct" ? String(teto).replace(".", ",") : virgula(teto));
+        setBateuNoLimite(true);
+        return;
+      }
+    }
+    setBateuNoLimite(false);
+    setDescTexto(texto);
+  }
   const noCarrinho = new Map<string, number>();
   for (const i of itens)
     if (i.produtoId)
@@ -209,6 +318,11 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   }
 
   function adicionar({ produto, qtd, faltou: falta }: Pedido) {
+    // Começou outra venda: a de antes deixa de ser oferecida
+    if (anterior) {
+      guardarRascunho(clienteId, null);
+      setAnterior(null);
+    }
     if (qtd > 0) {
       setLinhas((ls) => {
         const existe = ls.find((l) => l.item.produtoId === produto.id);
@@ -247,6 +361,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
   function escolherForma(f: FormaPagamento) {
     setForma(f);
     setDocumento(documentoPadrao(f));
+    setBateuNoLimite(false);
   }
 
   function finalizar(entrega: Entrega) {
@@ -258,12 +373,16 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
       forma,
       documento,
       itens,
-      desconto: desconto.valor > 0 ? desconto : undefined,
+      // Guarda o desconto que valeu (já com o teto do dinheiro)
+      desconto: r.desconto > 0 && desconto ? (r.descontoCortado ? { tipo: "reais", valor: r.desconto } : desconto) : undefined,
       imposto: r.imposto,
       taxa: r.taxa,
       total: r.total,
       custo: r.custo,
       lucro: r.lucro,
+      valorNota: r.valorNota > 0 ? r.valorNota : undefined,
+      // No fiado o crédito abate a compra pelo FIFO: não é gasto duas vezes
+      creditoUsado: !noFiado && r.creditoUsado > 0 ? r.creditoUsado : undefined,
       vencimento: forma === "fiado" ? vencimento : undefined,
       status: "ativa",
       obsContadora:
@@ -274,6 +393,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
       entrega,
     };
     agir({ tipo: "salvar_venda", venda, faltou });
+    guardarRascunho(clienteId, null);
     mudarEtapa("avanca", () => {
       setSalva(venda);
       setEtapa("recibo");
@@ -328,6 +448,11 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
           Deve {moeda(fiado.saldo)}
         </Selo>
       )}
+      {fiado.credito > 0 && (
+        <Selo tom="ok" className="shrink-0">
+          Tem {moeda(fiado.credito)} de crédito
+        </Selo>
+      )}
     </div>
   );
 
@@ -344,7 +469,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
                   {NOME_FORMA[forma]}
                 </span>
                 <span className="num text-2xl text-naval">
-                  {moeda(r.total)}
+                  {moeda(r.aPagar)}
                 </span>
               </div>
               <PassoEntrega aoFinalizar={finalizar} />
@@ -361,13 +486,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     <div className="cartao flex flex-col gap-6 p-4 lg:p-6">
       <div>
         <Rotulo className="mb-2">Pagamento</Rotulo>
-        <div className="flex flex-wrap gap-2">
-          {FORMAS.map((f) => (
-            <Chip key={f} ativo={forma === f} onClick={() => escolherForma(f)}>
-              {NOME_FORMA[f]}
-            </Chip>
-          ))}
-        </div>
+        <SeletorForma formas={FORMAS} valor={forma} aoMudar={escolherForma} taxa={taxa} imposto={imposto} />
         {forma === "fiado" && (
           <label className="mt-4 flex items-center justify-between rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-2 text-sm">
             <span className="text-suave">Vence em</span>
@@ -386,6 +505,20 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
       <div>
         <Rotulo className="mb-2">Documento</Rotulo>
         <SeletorDocumento forma={forma} valor={documento} aoMudar={setDocumento} />
+        {opcaoDaNota && (
+          <label className="mt-4 flex items-center gap-2 text-sm text-tinta">
+            <input
+              type="checkbox"
+              checked={descontoNota}
+              onChange={(e) => {
+                setDescontoNota(e.target.checked);
+                setBateuNoLimite(false);
+              }}
+              className="size-6 accent-turquesa"
+            />
+            Dar o desconto da nota ({pctExato(imposto)})
+          </label>
+        )}
         {comNota && (
           <input
             value={obsContadora}
@@ -408,14 +541,33 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
 
       <CampoDesconto
         tipo={descTipo}
-        texto={descTexto}
-        aoMudarTipo={setDescTipo}
-        aoMudarTexto={setDescTexto}
+        texto={noFiado ? "" : descTexto}
+        aoMudarTipo={(t) => {
+          setDescTipo(t);
+          setDescTexto("");
+          setBateuNoLimite(false);
+        }}
+        aoMudarTexto={mudarDesconto}
         produtos={r.produtos}
         desconto={r.desconto}
+        desativado={noFiado}
+        limite={tetoDesconto}
+        noLimite={bateuNoLimite || r.descontoCortado}
       />
 
-      {itens.length > 0 && <ResumoTotal r={r} forma={forma} taxa={taxa} />}
+      {fiado.credito > 0 && !noFiado && (
+        <label className="flex items-center gap-2 text-sm text-tinta">
+          <input
+            type="checkbox"
+            checked={usarCredito}
+            onChange={(e) => setUsarCredito(e.target.checked)}
+            className="size-6 accent-turquesa"
+          />
+          Usar o crédito ({moeda(fiado.credito)})
+        </label>
+      )}
+
+      {itens.length > 0 && <ResumoTotal r={r} forma={forma} taxa={taxa} imposto={imposto} />}
     </div>
   );
 
@@ -423,11 +575,11 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
     <div className="flex items-center gap-4">
       <div className="min-w-0 flex-1">
         <p className="text-xs text-suave">
-          Cliente paga
+          {noFiado && r.creditoUsado > 0 ? "Vira fiado" : "Cliente paga"}
           {forma === "fiado" && ` · vence ${diaMes(vencimento)}`}
         </p>
         <NumeroVivo
-          valor={r.total}
+          valor={r.aPagar}
           formatar={moeda}
           className="num block text-3xl text-naval"
         />
@@ -450,9 +602,34 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
       <div className="grade gap-y-6 pt-6 md:pt-8">
         <div className="tudo">{cabecalho}</div>
         <div className="col-span-4 flex flex-col gap-4 pb-40 lg:col-span-7 lg:pb-12">
+          {anterior && linhas.length === 0 && (
+            <div role="status" className="flex flex-col gap-4 rounded-3xl bg-naval-50 p-4 lg:p-6">
+              <div>
+                <p className="font-semibold text-naval">Continuar a venda de antes?</p>
+                <p className="text-sm text-tinta">
+                  <span className="num">{anterior.linhas.length}</span>{" "}
+                  {anterior.linhas.length === 1 ? "item ficou" : "itens ficaram"} guardados neste aparelho.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Botao
+                  variante="contorno"
+                  onClick={() => {
+                    guardarRascunho(clienteId, null);
+                    setAnterior(null);
+                  }}
+                >
+                  Começar do zero
+                </Botao>
+                <Botao variante="turquesa" onClick={() => continuarAnterior(anterior)}>
+                  Continuar
+                </Botao>
+              </div>
+            </div>
+          )}
           <div>
             <TecladoCaderno
-              produtos={estado.produtos}
+              produtos={produtosAtivos}
               noCarrinho={noCarrinho}
               aoAdicionar={adicionar}
               aoBuscar={() => setBusca(true)}
@@ -499,13 +676,9 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium text-tinta">
-                            {l.item.nome}
+                            {nomeComCodigo(l.item)}
                           </p>
-                          <p className="text-xs text-suave">
-                            {l.item.sku
-                              ? `Código ${l.item.sku}`
-                              : "Fora da lista"}
-                          </p>
+                          {!l.item.sku && <p className="text-xs text-suave">Fora da lista</p>}
                         </div>
                         <span className="num pt-0 text-base text-naval">
                           {moeda(l.item.qtd * l.item.preco)}
@@ -680,7 +853,7 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
           titulo="Buscar produto"
         >
           <BuscaProduto
-            produtos={estado.produtos}
+            produtos={produtosAtivos}
             preco={precoDe}
             aoEscolher={(p) => {
               adicionar({
@@ -715,7 +888,8 @@ function NovaVenda({ clienteId }: { clienteId: string }) {
 /**
  * R19: desconto em R$ ou em %. A unidade aparece no botão e dentro do campo, e
  * a linha de baixo diz quanto dá nas duas: na reunião de 18/12 deram R$ 10
- * achando que eram 10%.
+ * achando que eram 10%. No fiado fica desativado (2.1); no dinheiro tem teto
+ * (1.5), e o campo não aceita acima dele.
  */
 function CampoDesconto({
   tipo,
@@ -724,6 +898,9 @@ function CampoDesconto({
   aoMudarTexto,
   produtos,
   desconto,
+  desativado,
+  limite,
+  noLimite,
 }: {
   tipo: "reais" | "pct";
   texto: string;
@@ -731,17 +908,23 @@ function CampoDesconto({
   aoMudarTexto: (t: string) => void;
   produtos: number;
   desconto: number;
+  desativado: boolean;
+  /** Teto em fração dos produtos (0.2 = 20%); sem teto, undefined. */
+  limite?: number;
+  /** O valor digitado passou do teto e ficou nele. */
+  noLimite: boolean;
 }) {
   return (
     <div>
       <Rotulo className="mb-2">Desconto</Rotulo>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de desconto">
+      <div className={cx("grid grid-cols-2 gap-2", desativado && "opacity-40")} role="radiogroup" aria-label="Tipo de desconto">
         {(["reais", "pct"] as const).map((t) => (
           <button
             key={t}
             type="button"
             role="radio"
             aria-checked={tipo === t}
+            disabled={desativado}
             onClick={() => aoMudarTipo(t)}
             className={cx(
               "pressiona flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold ring-inset",
@@ -753,10 +936,16 @@ function CampoDesconto({
           </button>
         ))}
       </div>
-      <label className="mt-2 flex h-12 items-center gap-2 rounded-2xl bg-white px-4 ring-1 ring-linha ring-inset focus-within:ring-2 focus-within:ring-turquesa">
+      <label
+        className={cx(
+          "mt-2 flex h-12 items-center gap-2 rounded-2xl bg-white px-4 ring-1 ring-linha ring-inset focus-within:ring-2 focus-within:ring-turquesa",
+          desativado && "opacity-40",
+        )}
+      >
         {tipo === "reais" && <span className="num text-lg text-naval">R$</span>}
         <input
           value={texto}
+          disabled={desativado}
           onChange={(e) => aoMudarTexto(e.target.value)}
           inputMode="decimal"
           placeholder={tipo === "reais" ? "0,00" : "0"}
@@ -765,11 +954,28 @@ function CampoDesconto({
         />
         {tipo === "pct" && <span className="num text-lg text-naval">%</span>}
       </label>
-      {desconto > 0 && (
-        <p className="mt-2 text-sm text-tinta" aria-live="polite">
-          Tira <b className="num">{moeda(desconto)}</b>, que são{" "}
-          <b className="num">{pctExato(arredondar((desconto / produtos) * 100) / 100)}</b> dos produtos
-        </p>
+      {desativado ? (
+        <p className="mt-2 text-sm text-suave">No fiado o preço se negocia no item.</p>
+      ) : (
+        <>
+          {desconto > 0 && produtos > 0 && (
+            <p className="mt-2 text-sm text-tinta" aria-live="polite">
+              Tira <b className="num">{moeda(desconto)}</b>, que são{" "}
+              <b className="num">{pctExato(arredondar((desconto / produtos) * 100) / 100)}</b> dos produtos
+            </p>
+          )}
+          {limite !== undefined && (
+            <p className={cx("mt-2 text-sm", noLimite ? "font-semibold text-atrasado" : "text-suave")} role={noLimite ? "alert" : undefined}>
+              {noLimite ? "Passou do limite. " : ""}No dinheiro o desconto vai até <span className="num">{pctExato(limite)}</span>
+              {produtos > 0 && (
+                <>
+                  {" "}(<span className="num">{moeda(arredondar(produtos * limite))}</span>)
+                </>
+              )}
+              .
+            </p>
+          )}
+        </>
       )}
     </div>
   );
@@ -812,7 +1018,7 @@ function BuscaProduto({
             >
               <FotoProduto produto={p} tamanho={40} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{p.nome}</span>
+                <span className="block truncate font-medium">{nomeComCodigo(p)}</span>
                 <span className="text-sm text-suave">tem {p.estoque}</span>
               </span>
               <span className="num text-naval">{moeda(preco(p))}</span>

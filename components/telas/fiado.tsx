@@ -95,6 +95,15 @@ export function TelaFiado() {
               <p className="num truncate text-xl text-naval">{moeda(r.noPrazo)}</p>
             </div>
           </div>
+          {/* 2.5: fora do fiado na rua */}
+          {r.credito > 0 && (
+            <div className="flex items-baseline justify-between gap-4 pt-4 shadow-[inset_0_1px_0_var(--color-linha)]">
+              <p className="min-w-0 truncate text-sm text-suave">
+                Crédito dos clientes · <span className="num">{r.comCredito.length}</span>
+              </p>
+              <p className="num shrink-0 text-xl text-turquesa-700">{moeda(r.credito)}</p>
+            </div>
+          )}
         </motion.section>
         <motion.div {...entrada(2, reduzir)} className="tudo">
           {chips}
@@ -190,6 +199,14 @@ export function TelaFiado() {
           rotulo="Clientes devendo"
           valor={<NumeroVivo valor={r.linhas.length} formatar={(v) => String(Math.round(v))} />}
         />
+        {/* 2.5: o que os clientes pagaram a mais fica separado do fiado na rua */}
+        {r.credito > 0 && (
+          <Indicador
+            rotulo="Crédito dos clientes"
+            valor={<span className="text-turquesa-700"><NumeroVivo valor={r.credito} formatar={moedaCurta} /></span>}
+            linha={`${r.comCredito.length} ${r.comCredito.length === 1 ? "cliente" : "clientes"} · abate na próxima compra`}
+          />
+        )}
       </motion.div>
 
       <motion.div {...entrada(2, reduzir)} className="tudo">

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { clienteInativo, efeitoDeCancelar, fichaDo, fiadoDo, rotasAtivas, rotasNaData, situacaoDo } from "./consultas";
 import { redutor as redutorComIdem, type Acao, type Estado } from "./estado";
 import { estadoInicial, HOJE } from "./exemplo";
-import { SEM_CATEGORIA, type Cliente, type Produto, type Venda } from "./tipos";
+import { SEM_CATEGORIA, type Cliente, type Produto, type Rota, type Venda } from "./tipos";
+import { mudarData } from "../domain/rotas";
 
 const redutor = (e: Estado, a: Acao) => redutorComIdem(e, a, "op-1");
 
@@ -67,7 +68,7 @@ describe("loja do protótipo", () => {
 
   it("R01/R02: a rota leva os clientes marcados; excluir guarda o histórico", () => {
     const e = estadoInicial();
-    const rota = { id: "r-x", nome: "Nova", cidades: ["Tijucas"], repeticao: { tipo: "semanal", inicio: "2026-12-18" } as const, cor: "#000" };
+    const rota: Rota = { id: "r-x", nome: "Nova", cidades: ["Tijucas"], repeticao: { cada: "semana", intervalo: 1, dias: [5], inicio: "2026-12-18" }, cor: "#000" };
     const nova = redutor(e, { tipo: "salvar_rota", rota, clienteIds: ["c-costa", "c-silva"] });
     const naRota = (x: Estado) => x.clientes.filter((c) => c.rotaId === "r-x").map((c) => c.id);
     expect(naRota(nova).sort()).toEqual(["c-costa", "c-silva"]);
@@ -78,6 +79,11 @@ describe("loja do protótipo", () => {
     expect(rotasNaData(sem, HOJE, HOJE).map((r) => r.id)).toEqual(["r-litoral"]);
     expect(rotasNaData(sem, "2026-12-24", HOJE)).toEqual([]);
     expect(rotasNaData(nova, "2026-12-25", HOJE).map((r) => r.id)).toEqual(["r-x"]);
+    // R03: Natal na sexta, a rota passa só esta data para o sábado
+    const mudada = redutor(nova, { tipo: "mudar_data_rota", rotaId: "r-x", repeticao: mudarData(rota.repeticao, "2026-12-25", "2026-12-26", "so") });
+    expect(rotasNaData(mudada, "2026-12-25", HOJE)).toEqual([]);
+    expect(rotasNaData(mudada, "2026-12-26", HOJE).map((r) => r.id)).toEqual(["r-x"]);
+    expect(mudada.clientes.filter((c) => c.rotaId === "r-x")).toHaveLength(2);
   });
 
   it("R08: sem sinal, os registros vão para a fila e somem ao sincronizar", () => {
@@ -206,5 +212,69 @@ describe("loja do protótipo", () => {
     const e1 = redutor(e0, { tipo: "dar_entrada", data: HOJE, itens: [{ produtoId: p.id, qtd: 10, custo: p.custo }] });
     const e2 = redutor(e1, { tipo: "ajustar_estoque", produtoId: p.id, contado: p.estoque + 2, antes: p.estoque, motivo: "contagem", data: HOJE });
     expect(e2.produtos[0].estoque).toBe(p.estoque + 12);
+  });
+});
+
+describe("crédito do cliente (rodada de 22/12, 2.5)", () => {
+  const C = "c-zimmer";
+  const pagar = (e: Estado, valor: number, id = "pg-x") => {
+    const saldo = fiadoDo(e, C, HOJE).saldo;
+    const credito = Math.max(0, Math.round((valor - saldo) * 100) / 100);
+    return redutor(e, {
+      tipo: "receber",
+      pagamento: { id, clienteId: C, data: HOJE, valor, credito: credito || undefined, forma: "dinheiro", documento: "sem_nota" },
+    });
+  };
+  const aVista = (creditoUsado: number): Venda => ({
+    ...venda,
+    id: "v-vista",
+    forma: "pix_pf",
+    vencimento: undefined,
+    total: 100,
+    creditoUsado,
+  });
+
+  it("pagar a mais zera a conta e o resto fica de crédito", () => {
+    const e0 = estadoInicial();
+    const deve = fiadoDo(e0, C, HOJE).saldo;
+    const e1 = pagar(e0, deve + 50);
+    const f = fiadoDo(e1, C, HOJE);
+    expect(f.saldo).toBe(0);
+    expect(f.credito).toBe(50);
+  });
+
+  it("venda paga na hora gasta só o crédito usado; cancelar devolve", () => {
+    const e0 = estadoInicial();
+    const e1 = pagar(e0, fiadoDo(e0, C, HOJE).saldo + 50);
+    const e2 = redutor(e1, { tipo: "salvar_venda", venda: aVista(30), faltou: [] });
+    expect(fiadoDo(e2, C, HOJE).credito).toBe(20);
+    expect(fiadoDo(e2, C, HOJE).saldo).toBe(0);
+    const e3 = redutor(e2, { tipo: "cancelar_venda", vendaId: "v-vista", motivo: "Errei" });
+    expect(fiadoDo(e3, C, HOJE).credito).toBe(50);
+  });
+
+  it("no fiado o crédito abate primeiro e só o resto vira fiado", () => {
+    const e0 = estadoInicial();
+    const e1 = pagar(e0, fiadoDo(e0, C, HOJE).saldo + 50);
+    const e2 = redutor(e1, { tipo: "salvar_venda", venda, faltou: [] });
+    const f = fiadoDo(e2, C, HOJE);
+    expect(f.credito).toBe(0);
+    expect(f.saldo).toBe(326.48); // 376,48 − 50,00
+  });
+
+  it("quem tem crédito não vira inativo sozinho", () => {
+    const e0 = estadoInicial();
+    const e1 = pagar(e0, fiadoDo(e0, C, HOJE).saldo + 50);
+    expect(situacaoDo(e1, C, "2028-01-01").inativo).toBe(false);
+  });
+
+  it("produto inativo guarda a data e a edição não o reativa", () => {
+    const e1 = redutor(estadoInicial(), { tipo: "inativar_produto", produtoId: "pr-57", data: HOJE });
+    const p = e1.produtos.find((x) => x.id === "pr-57")!;
+    expect(p.inativoEm).toBe(HOJE);
+    const e2 = redutor(e1, { tipo: "editar_produto", produto: { ...p, nome: "Outro nome", inativoEm: undefined } });
+    expect(e2.produtos.find((x) => x.id === "pr-57")?.inativoEm).toBe(HOJE);
+    const e3 = redutor(e2, { tipo: "reativar_produto", produtoId: "pr-57" });
+    expect(e3.produtos.find((x) => x.id === "pr-57")?.inativoEm).toBeUndefined();
   });
 });

@@ -7,10 +7,12 @@ import { useState } from "react";
 import { novoId } from "@/lib/dados/estado";
 import { useLoja } from "@/lib/dados/loja";
 import { SEM_CATEGORIA, type Produto } from "@/lib/dados/tipos";
+import { diaMes } from "@/lib/domain/datas";
 import { MARGEM_PADRAO, margemDoPreco, precoSugerido } from "@/lib/domain/preco";
 import { lerValor, moeda, pct } from "@/lib/formato";
 import { CampoFoto, FotoProduto } from "../imagens";
-import { Botao, Chip, ComDica, cx, Rotulo } from "../ui";
+import { useSairSemSalvar } from "../sair";
+import { Botao, Chip, ComDica, cx, Rotulo, Selo } from "../ui";
 import { CAMPO, Campo, Passo, textoValor } from "./comum";
 
 /** 0.581 → "58,1" para o campo de margem. */
@@ -58,6 +60,8 @@ export function FormProduto({
   const [novaCategoria, setNovaCategoria] = useState("");
   const [novoForn, setNovoForn] = useState<{ nome: string; cnpj: string } | null>(null);
   const [tentou, setTentou] = useState(false);
+  const [confirmarInativo, setConfirmarInativo] = useState(false);
+  const { vigia } = useSairSemSalvar();
 
   const custo = lerValor(custoTxt);
   const margem = lerValor(margemTxt) / 100;
@@ -135,7 +139,53 @@ export function FormProduto({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" {...vigia}>
+      {atual && (
+        <section className="flex flex-col gap-2 rounded-2xl bg-fundo p-4" aria-label="Situação do produto">
+          <div className="flex items-center justify-between gap-4">
+            <Rotulo>Situação do produto</Rotulo>
+            <Selo tom={atual.inativoEm ? "neutro" : "ok"}>
+              {atual.inativoEm ? `Inativo desde ${diaMes(atual.inativoEm)}` : "Ativo"}
+            </Selo>
+          </div>
+          {atual.inativoEm ? (
+            <>
+              <p className="text-sm text-suave">
+                Não aparece na venda, na lista do estoque nem nos avisos de repor. As vendas antigas continuam nos
+                relatórios e nas notas.
+              </p>
+              <Botao variante="contorno" onClick={() => agir({ tipo: "reativar_produto", produtoId: atual.id })}>
+                Reativar produto
+              </Botao>
+            </>
+          ) : confirmarInativo ? (
+            <>
+              <p className="text-sm text-tinta">
+                Inativar <b>{atual.sku} · {atual.nome}</b>? Ele some da venda, da lista do estoque e dos avisos de
+                repor. As vendas antigas, os relatórios e as notas continuam, e o código {atual.sku} fica reservado.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Botao variante="contorno" onClick={() => setConfirmarInativo(false)}>
+                  Voltar
+                </Botao>
+                <Botao
+                  variante="perigo"
+                  onClick={() => {
+                    agir({ tipo: "inativar_produto", produtoId: atual.id, data: hoje });
+                    setConfirmarInativo(false);
+                  }}
+                >
+                  Inativar
+                </Botao>
+              </div>
+            </>
+          ) : (
+            <Botao variante="fantasma" className="text-suave hover:text-atrasado" onClick={() => setConfirmarInativo(true)}>
+              Inativar produto
+            </Botao>
+          )}
+        </section>
+      )}
       <div className="flex flex-col gap-4">
         <Campo
           rotulo="Nome"

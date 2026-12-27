@@ -1,8 +1,10 @@
 "use client";
 // C3 Novo cliente (R37, R38): só o nome é obrigatório. Endereço por CEP,
-// por "onde estou" ou digitado, e o ponto exato num pin no mapa. Termina em
-// "Salvar" ou "Salvar e vender".
+// por "onde estou" (mapa em tela cheia com pin) ou digitado. O pin confirmado
+// manda nas coordenadas, mesmo que o endereço digitado mude depois. Termina
+// em "Salvar" ou "Salvar e vender".
 // A mesma folha edita o cadastro a partir da ficha (C2).
+import { useSairSemSalvar } from "../sair";
 import { LocateFixed, MapPin, MapPinned } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { novoId } from "@/lib/dados/estado";
@@ -11,7 +13,7 @@ import { useLoja } from "@/lib/dados/loja";
 import { textoRepeticao } from "@/lib/domain/rotas";
 import type { Cliente } from "@/lib/dados/tipos";
 import {
-  cidadeMaisPerto,
+  cidadePerto,
   cidadePorCep,
   cidadePorNome,
   CIDADES,
@@ -20,16 +22,19 @@ import {
   soDigitos,
 } from "@/lib/domain/enderecos";
 import { simples } from "@/lib/busca";
-import { enderecoPorCep, enderecoPorPonto, pontoDoEndereco, type EnderecoAchado, type Ponto } from "@/lib/endereco-online";
+import { enderecoPorCep, pontoDoEndereco, type EnderecoAchado, type Ponto } from "@/lib/endereco-online";
 import { FaixaRolavel } from "../ds";
 import { AvatarCliente, CampoFoto } from "../imagens";
-import { MapaPin } from "./mapa-pin";
+import { MapaPin, type LocalEscolhido } from "./mapa-pin";
 import { Botao, Chip, cx, Folha, Rotulo } from "../ui";
 
 type Modo = "cep" | "aqui" | "digitar";
 
-/** De onde veio o ponto: o GPS e o pin mandam; o do endereço é aproximado. */
-type Posicao = Ponto & { origem: "gps" | "pin" | "endereco" };
+/** De onde veio o ponto: o pin confirmado no mapa manda; o do endereço é aproximado. */
+type Posicao = Ponto & { origem: "pin" | "endereco" };
+
+/** O mapa em tela cheia: onde abre e quem chamou ("Onde estou" ou "Marcar no mapa"). */
+type MapaAberto = { inicio: Ponto; zoom: number; aviso?: string; origem: "aqui" | "marcar" };
 
 export function FolhaCliente({
   aberta,
@@ -91,14 +96,22 @@ function FormCliente({
   const [uf, setUf] = useState(inicial?.endereco?.uf ?? "SC");
   const [obs, setObs] = useState(inicial?.obs ?? "");
   const [pagamentoCom, setPagamentoCom] = useState(inicial?.pagamentoCom ?? "");
-  const [posicao, setPosicao] = useState<Posicao | null>(null);
-  const [mapaAberto, setMapaAberto] = useState(false);
+  // Pin já confirmado no cadastro continua valendo ao editar
+  const [posicao, setPosicao] = useState<Posicao | null>(
+    inicial?.localMarcado ? { lat: inicial.lat, lng: inicial.lng, origem: "pin" } : null,
+  );
+  const [mapa, setMapa] = useState<MapaAberto | null>(null);
   const [abrindoMapa, setAbrindoMapa] = useState(false);
-  const [gps, setGps] = useState<"parado" | "buscando" | "achou" | "falhou">("parado");
+  const [gps, setGps] = useState<"parado" | "buscando">("parado");
+  // O pin foi confirmado sem achar o endereço: fica para digitar
+  const [semEndereco, setSemEndereco] = useState(false);
+  // Só o último pedido de mapa abre: GPS ou busca atrasados não passam por cima
+  const pedidoMapa = useRef(0);
   const [avisoCep, setAvisoCep] = useState<"buscando" | "inexistente" | "sem_internet" | null>(null);
   // Só a resposta do último CEP digitado vale
   const cepAtual = useRef(cep);
   const [tentou, setTentou] = useState(false);
+  const { vigia } = useSairSemSalvar();
 
   const cepCompleto = soDigitos(cep).length === 8;
   const rota = rotas.find((r) => r.id === rotaId);
@@ -153,34 +166,6 @@ function FormCliente({
       setPosicao((p) => (p && p.origem !== "endereco" ? p : { ...ponto, origem: "endereco" }));
   }
 
-  function ondeEstou() {
-    if (!("geolocation" in navigator)) {
-      setGps("falhou");
-      return;
-    }
-    setGps("buscando");
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const ponto = { lat: coords.latitude, lng: coords.longitude };
-        cepAtual.current = ""; // consulta de CEP ainda no ar não passa por cima
-        setAvisoCep(null);
-        const e = await enderecoPorPonto(ponto);
-        if (e) {
-          preencher(e);
-          if (e.cep) setCep(mascaraCep(e.cep));
-        } else {
-          // Sem internet: pelo menos a cidade, se for uma das conhecidas
-          const c = cidadeMaisPerto(ponto.lat, ponto.lng);
-          if (Math.hypot(c.lat - ponto.lat, c.lng - ponto.lng) < 0.15) preencher({ cidade: c.nome, uf: c.uf });
-        }
-        setPosicao({ ...ponto, origem: "gps" });
-        setGps("achou");
-      },
-      () => setGps("falhou"),
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
-    );
-  }
-
   /** O ponto salvo do cliente, se a cidade não mudou; senão, o centro da cidade. */
   function pontoConhecido(): Ponto | undefined {
     if (posicao) return posicao;
@@ -188,15 +173,97 @@ function FormCliente({
     return cidadePorNome(cidade) ?? cidadePorNome(rotas.find((r) => r.id === rotaId)?.cidades[0] ?? "");
   }
 
-  async function abrirMapa() {
-    // Começa o mais perto possível: procura o endereço digitado
-    if (!posicao && !(inicial && inicial.cidade === cidade) && cidade.trim()) {
+  /** "Onde estou": abre o mapa na posição do aparelho; sem ela, na cidade da rota. */
+  function ondeEstou() {
+    setModo("aqui");
+    if (gps === "buscando") return;
+    const pedido = ++pedidoMapa.current;
+    const semPosicao = () => {
+      if (pedidoMapa.current !== pedido) return;
+      setGps("parado");
+      const exato = Boolean(posicao || (inicial && inicial.cidade === cidade));
+      setMapa({
+        inicio: pontoConhecido() ?? CIDADES[0],
+        zoom: exato ? 17 : 14,
+        aviso: "Sem a localização do aparelho. Leve o pin até o cliente.",
+        origem: "aqui",
+      });
+    };
+    if (!("geolocation" in navigator)) return semPosicao();
+    setGps("buscando");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (pedidoMapa.current !== pedido) return;
+        setGps("parado");
+        setMapa({ inicio: { lat: coords.latitude, lng: coords.longitude }, zoom: 17, origem: "aqui" });
+      },
+      semPosicao,
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  }
+
+  /** Saiu do "Onde estou": o GPS que ainda não respondeu não abre mais o mapa. */
+  function trocarModo(novo: Modo) {
+    pedidoMapa.current++;
+    setGps("parado");
+    setModo(novo);
+  }
+
+  /** "Marcar no mapa": abre no pin, no ponto salvo ou o mais perto do endereço digitado. */
+  async function marcarNoMapa() {
+    const pedido = ++pedidoMapa.current;
+    setGps("parado");
+    let inicio: Ponto | null = posicao ?? (inicial && inicial.cidade === cidade ? inicial : null);
+    let zoom = 17;
+    if (!inicio && cidade.trim()) {
       setAbrindoMapa(true);
-      const ponto = await pontoDoEndereco({ rua: rua.trim() || undefined, cidade: cidade.trim(), uf });
+      inicio = await pontoDoEndereco({ rua: rua.trim() || undefined, cidade: cidade.trim(), uf });
       setAbrindoMapa(false);
-      if (ponto) setPosicao({ ...ponto, origem: "endereco" });
+      if (pedidoMapa.current !== pedido) return;
+      if (!rua.trim()) zoom = 14;
     }
-    setMapaAberto(true);
+    if (!inicio) zoom = 14;
+    setMapa({ inicio: inicio ?? pontoConhecido() ?? CIDADES[0], zoom, origem: "marcar" });
+  }
+
+  /** "Usar este local": o pin vira a posição do cliente e o endereço do ponto preenche os campos. */
+  function usarLocal({ ponto, endereco }: LocalEscolhido) {
+    const tudo = mapa?.origem === "aqui";
+    setMapa(null);
+    cepAtual.current = ""; // consulta de CEP ainda no ar não passa por cima
+    setAvisoCep(null);
+    setPosicao({ ...ponto, origem: "pin" });
+    setSemEndereco(!endereco);
+    // Sem sinal: pelo menos a cidade, se for uma das conhecidas
+    const perto = endereco ? undefined : cidadePerto(ponto.lat, ponto.lng);
+    const e: EnderecoAchado = endereco ?? (perto ? { cidade: perto.nome, uf: perto.uf } : {});
+    const outraCidade = Boolean(cidade.trim() && e.cidade && simples(e.cidade) !== simples(cidade));
+    if (!tudo) {
+      // "Marcar no mapa" só ajusta o ponto: o que já foi digitado fica, o que falta entra
+      if (outraCidade) return;
+      if (e.cidade && !cidade.trim()) {
+        mudarCidade(e.cidade);
+        if (e.uf) setUf(e.uf);
+      }
+      if (e.rua && !rua.trim()) {
+        setRua(e.rua);
+        if (e.numero && !numero.trim()) setNumero(e.numero);
+      }
+      if (e.bairro && !bairro.trim()) setBairro(e.bairro);
+      if (e.cep && !cep.trim()) setCep(mascaraCep(e.cep));
+      return;
+    }
+    const outraRua = outraCidade || Boolean(e.rua && simples(e.rua) !== simples(rua));
+    preencher(e);
+    // O que era do lugar antigo e não veio do novo não vale mais
+    if (e.cep) setCep(mascaraCep(e.cep));
+    else if (outraCidade) setCep("");
+    if (outraCidade) {
+      if (!e.rua) setRua("");
+      if (!e.bairro) setBairro("");
+    }
+    if (e.numero) setNumero(e.numero);
+    else if (outraRua) setNumero("");
   }
 
   const whatsDigitos = soDigitos(whats);
@@ -209,6 +276,7 @@ function FormCliente({
   function salvar(vender: boolean) {
     setTentou(true);
     if (!ok) return;
+    // Com pin confirmado, lat/lng são os dele e o endereço não recalcula nada
     const { lat, lng } = pontoConhecido() ?? CIDADES[0];
     const limpo = (t: string) => t.trim() || undefined;
     const c: Cliente = {
@@ -223,6 +291,7 @@ function FormCliente({
       cidade: cidade.trim(),
       lat,
       lng,
+      localMarcado: posicao?.origem === "pin" || undefined,
       obs: limpo(obs),
       pagamentoCom: limpo(pagamentoCom),
       endereco: {
@@ -238,9 +307,20 @@ function FormCliente({
     aoSalvar(c.id, vender);
   }
 
+  const marcado = posicao?.origem === "pin";
+  const linhaPin = marcado && (
+    <p aria-live="polite" className="flex items-start gap-2 text-sm text-turquesa-700">
+      <MapPin size={16} className="mt-0.5 shrink-0" />
+      {semEndereco && !rua.trim()
+        ? "Local marcado. Não achei o endereço deste ponto: digite a rua e o número."
+        : `Local marcado no mapa.${rua.trim() && !numero.trim() ? " Falta o número." : ""}`}
+    </p>
+  );
+
   return (
     <form
       className="flex flex-col gap-6"
+      {...vigia}
       onSubmit={(e) => {
         e.preventDefault();
         salvar(false);
@@ -329,7 +409,7 @@ function FormCliente({
                 type="button"
                 role="tab"
                 aria-selected={modo === v}
-                onClick={() => setModo(v)}
+                onClick={() => (v === "aqui" ? ondeEstou() : trocarModo(v))}
                 className={cx(
                   "pressiona h-10 rounded-full text-sm font-semibold transition-colors",
                   modo === v ? "bg-white text-naval shadow-cartao" : "text-suave hover:text-naval",
@@ -369,19 +449,9 @@ function FormCliente({
           <div className="flex flex-col gap-2">
             <Botao variante="contorno" onClick={ondeEstou} disabled={gps === "buscando"}>
               <LocateFixed size={16} className={gps === "buscando" ? "animate-spin" : undefined} />
-              {gps === "buscando" ? "Procurando…" : gps === "achou" ? "Buscar de novo" : "Usar minha posição"}
+              {gps === "buscando" ? "Procurando sua posição…" : marcado ? "Abrir o mapa de novo" : "Abrir o mapa"}
             </Botao>
-            {gps === "achou" && (
-              <p className="flex items-center gap-2 text-sm text-turquesa-700">
-                <MapPin size={16} className="shrink-0" />
-                {cidade ? `${[rua, cidade].filter(Boolean).join(", ")} · ${uf}. Falta o número.` : "Ponto marcado. Complete o endereço."}
-              </p>
-            )}
-            {gps === "falhou" && (
-              <p className="text-sm text-atrasado">
-                Não consegui sua posição. Libere a localização no navegador ou marque no mapa aqui embaixo.
-              </p>
-            )}
+            {linhaPin}
           </div>
         )}
 
@@ -402,17 +472,23 @@ function FormCliente({
           <Campo className="col-span-3" rotulo="Ponto de referência" valor={referencia} aoMudar={setReferencia} dica="Galpão azul ao lado do posto" />
         </div>
 
-        {mapaAberto ? (
-          <MapaPin
-            ponto={pontoConhecido() ?? CIDADES[0]}
-            aoMudar={(p) => setPosicao({ ...p, origem: "pin" })}
-          />
-        ) : (
-          <Botao variante="contorno" onClick={abrirMapa} disabled={abrindoMapa}>
-            <MapPinned size={16} /> {abrindoMapa ? "Abrindo…" : "Marcar no mapa"}
+        <div className="flex flex-col gap-2">
+          <Botao variante="contorno" onClick={marcarNoMapa} disabled={abrindoMapa}>
+            <MapPinned size={16} /> {abrindoMapa ? "Abrindo…" : marcado ? "Ajustar no mapa" : "Marcar no mapa"}
           </Botao>
-        )}
+          {modo !== "aqui" && linhaPin}
+        </div>
       </div>
+
+      {mapa && (
+        <MapaPin
+          inicio={mapa.inicio}
+          zoom={mapa.zoom}
+          aviso={mapa.aviso}
+          aoCancelar={() => setMapa(null)}
+          aoUsar={usarLocal}
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         <Campo rotulo="Quem paga" valor={pagamentoCom} aoMudar={setPagamentoCom} dica="Se não for quem atende" />

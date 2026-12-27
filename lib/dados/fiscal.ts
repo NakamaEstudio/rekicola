@@ -17,6 +17,7 @@ import { arredondar } from "../domain/preco";
 import type { DataISO } from "../domain/datas";
 import type { FormaPagamento } from "../domain/preco";
 import { alocarFIFO } from "../domain/fiado";
+import { pagamentosDo } from "./consultas";
 import type { Estado } from "./estado";
 import type { DocumentoFiscal, EmissaoNF, ItemNF, Venda } from "./tipos";
 
@@ -109,7 +110,8 @@ export function filaNF(e: Estado): EntradaNF[] {
       data: p.data,
       forma: p.forma,
       documento: p.documento,
-      valor: p.valor,
+      // O que passou da dívida virou crédito e não entra nesta NF
+      valor: arredondar(p.valor - (p.credito ?? 0)),
       itens: p.itensNF ?? [],
       obsContadora: p.obsContadora,
       status: emissao?.status ?? (p.nfJaEmitida ? "emitida" : "a_emitir"),
@@ -164,7 +166,7 @@ export function pedidosParaNF(e: Estado, clienteId: string): PedidoParaNF[] {
   const fiados = e.vendas.filter(
     (v) => v.status === "ativa" && v.forma === "fiado" && v.clienteId === clienteId,
   );
-  const pags = e.pagamentos.filter((p) => p.clienteId === clienteId);
+  const pags = pagamentosDo(e, clienteId);
   const abertos = new Map(
     alocarFIFO(
       fiados.map((v) => ({ id: v.id, data: v.data, total: v.total, vencimento: v.vencimento ?? v.data })),

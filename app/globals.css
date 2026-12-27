@@ -29,6 +29,9 @@
   --color-linha: #e5e8ec;
   --color-atrasado: #d64545;
   --color-atrasado-50: #fbeaea;
+  /* Amarelo de informação: só o "i" das formas de pagamento e avisos que não são erro. */
+  --color-aviso: #b97a00;
+  --color-aviso-50: #fdf4dc;
   --color-preto: #111418;
 
   --font-titulo: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;

@@ -63,3 +63,11 @@ export function linkWhatsApp(numero: string, texto: string) {
 export function linkMapa(lat: number, lng: number) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 }
+
+/**
+ * Código na frente do nome, em todas as telas: "57 · Cola de contato 2,8 kg".
+ * Item fora da lista não tem código e sai só com o nome.
+ */
+export function nomeComCodigo(p: { sku?: string; nome: string }) {
+  return p.sku ? `${p.sku} · ${p.nome}` : p.nome;
+}

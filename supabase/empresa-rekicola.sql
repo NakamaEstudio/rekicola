@@ -1,4 +1,4 @@
--- Rode UMA vez no SQL Editor, depois das três migrations.
+-- Rode UMA vez no SQL Editor, depois de todas as migrations.
 -- Troque os e-mails ali mesmo, no SQL Editor. NÃO salve os reais neste
 -- arquivo: o repositório é público.
 -- Depois crie as três contas em Authentication > Users (Add user, com

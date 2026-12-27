@@ -2,6 +2,7 @@
 // I3 Ajustes: as regras que já estão combinadas (vencimento do fiado e as
 // contas da venda), quem usa o app, os dados da empresa e o atalho para os
 // primeiros cadastros. "Sair" pede confirmação na própria tela.
+import { useNaoSalvo } from "../sair";
 import {
   ArrowRight,
   ChevronRight,
@@ -19,7 +20,7 @@ import { useLoja } from "@/lib/dados/loja";
 import type { Configuracao, Papel } from "@/lib/dados/tipos";
 import { diaMes, somarDias, vencimentoPadrao } from "@/lib/domain/datas";
 import { mascaraDocumento, mascaraWhatsApp, soDigitos } from "@/lib/domain/enderecos";
-import { IMPOSTO_PADRAO, MARGEM_PADRAO } from "@/lib/domain/preco";
+import { MARGEM_PADRAO } from "@/lib/domain/preco";
 import { DESGASTE_CARRO } from "@/lib/domain/rota";
 import { lerValor, linkWhatsApp, moeda, oi, pct, pctExato } from "@/lib/formato";
 import { CabecalhoPagina, Ladrilho } from "../ds";
@@ -228,54 +229,69 @@ function CartaoVencimento() {
 
 function CartaoContas() {
   const { estado, agir } = useLoja();
-  const { taxa } = estado.config;
-  // null = lendo; texto = editando a taxa
-  const [texto, setTexto] = useState<string | null>(null);
-  const nova = texto?.trim() ? lerValor(texto) / 100 : NaN;
-  const erro = !(nova >= 0 && nova < 1) ? "De 0 a 99,99" : null;
+  const { taxa, imposto } = estado.config;
+  // null = lendo; textos = editando a taxa e o imposto
+  const [textos, setTextos] = useState<{ taxa: string; imposto: string } | null>(null);
+  const ler = (t?: string) => (t?.trim() ? lerValor(t) / 100 : NaN);
+  const erroDe = (v: number) => (!(v >= 0 && v < 1) ? "De 0 a 99,99" : null);
+  const nova = { taxa: ler(textos?.taxa), imposto: ler(textos?.imposto) };
+  const erro = { taxa: erroDe(nova.taxa), imposto: erroDe(nova.imposto) };
+  const limpo = (v: number) => pctExato(v).replace("%", "");
+  useNaoSalvo(textos !== null && (textos.taxa !== limpo(taxa) || textos.imposto !== limpo(imposto)));
 
   const contas = [
     { rotulo: "Taxa do cartão e boleto", valor: pctExato(taxa), linha: "somada ao total" },
-    { rotulo: "Imposto da nota", valor: pct(IMPOSTO_PADRAO), linha: "com NF ou cupom" },
+    { rotulo: "Imposto da nota", valor: pctExato(imposto), linha: "com NF ou cupom" },
     { rotulo: "Margem padrão", valor: pct(MARGEM_PADRAO), linha: "sobre o custo" },
     { rotulo: "Desgaste do carro", valor: moeda(DESGASTE_CARRO).replace(",00", ""), linha: "por dia de rota" },
   ];
   return (
     <Cartao
       titulo="Contas da venda"
-      dica="Cliente paga: produtos − desconto, mais o imposto da nota, mais a taxa. Lucro: produtos − desconto − custo. Mudar a taxa vale para as próximas vendas."
+      dica="Cliente paga: produtos − desconto, mais o imposto da nota, mais a taxa. Lucro: produtos − desconto − custo. Mudar a taxa ou o imposto vale para as próximas vendas. No dinheiro, o desconto vai até imposto + taxa."
       acao={
-        texto === null && (
-          <Botao variante="fantasma" tamanho="p" onClick={() => setTexto(pctExato(taxa).replace("%", ""))}>
-            <Pencil size={16} /> Editar taxa
+        textos === null && (
+          <Botao variante="fantasma" tamanho="p" onClick={() => setTextos({ taxa: limpo(taxa), imposto: limpo(imposto) })}>
+            <Pencil size={16} /> Editar
           </Botao>
         )
       }
     >
-      {texto !== null && (
+      {textos !== null && (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (erro) return;
-            agir({ tipo: "salvar_config", config: { taxa: Math.round(nova * 10000) / 10000 } });
-            setTexto(null);
+            if (erro.taxa || erro.imposto) return;
+            agir({
+              tipo: "salvar_config",
+              config: { taxa: Math.round(nova.taxa * 10000) / 10000, imposto: Math.round(nova.imposto * 10000) / 10000 },
+            });
+            setTextos(null);
           }}
         >
           <Campo
             rotulo="Taxa do cartão e boleto (%)"
-            valor={texto}
-            aoMudar={(t) => setTexto(t.replace(/[^\d,.]/g, ""))}
-            dica="15"
+            valor={textos.taxa}
+            aoMudar={(t) => setTextos({ ...textos, taxa: t.replace(/[^\d,.]/g, "") })}
+            dica="10"
             modo="decimal"
-            erro={texto ? erro : null}
+            erro={textos.taxa ? erro.taxa : null}
             autoFocus
           />
+          <Campo
+            rotulo="Imposto da nota (%)"
+            valor={textos.imposto}
+            aoMudar={(t) => setTextos({ ...textos, imposto: t.replace(/[^\d,.]/g, "") })}
+            dica="10"
+            modo="decimal"
+            erro={textos.imposto ? erro.imposto : null}
+          />
           <div className="flex gap-2">
-            <Botao variante="contorno" className="flex-1" onClick={() => setTexto(null)}>
+            <Botao variante="contorno" className="flex-1" onClick={() => setTextos(null)}>
               Cancelar
             </Botao>
-            <Botao type="submit" className="flex-1" disabled={Boolean(erro)}>
+            <Botao type="submit" className="flex-1" disabled={Boolean(erro.taxa || erro.imposto)}>
               Salvar
             </Botao>
           </div>
@@ -397,6 +413,7 @@ function FormConvite({ aoFechar }: { aoFechar: () => void }) {
   const [enviado, setEnviado] = useState<{ nome: string; whatsapp: string; papel: Papel } | null>(null);
 
   const digitos = soDigitos(whats);
+  useNaoSalvo(!enviado && (nome.trim() !== "" || digitos !== ""));
   const erros = {
     nome: nome.trim().length < 2 ? "Escreva o nome" : null,
     whats: digitos.length < 10 ? "DDD + número" : null,
@@ -517,6 +534,13 @@ function CartaoEmpresa() {
   }
 
   const r = rascunho;
+  useNaoSalvo(
+    r !== null &&
+      (r.cnpj !== empresa.cnpj ||
+        soDigitos(r.whats) !== soDigitos(empresa.whatsapp) ||
+        r.contador !== contador.nome ||
+        soDigitos(r.contadorWhats) !== soDigitos(contador.whatsapp)),
+  );
   const erros = r
     ? {
         cnpj: r.cnpj && soDigitos(r.cnpj).length !== 14 ? "CNPJ tem 14 números" : null,

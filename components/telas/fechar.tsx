@@ -1,6 +1,7 @@
 "use client";
 // A1.1 Fechar o dia (R09, R10, R11): custos do dia e lucro líquido,
 // terminando numa tela de conquista.
+import { useNaoSalvo } from "../sair";
 import { CaminhoSimbolo, SIMBOLO_VIEWBOX } from "../marca";
 import { Ir, mudarEtapa, Tela } from "../nav";
 import { motion, useReducedMotion } from "motion/react";
@@ -31,6 +32,14 @@ export function TelaFechar() {
     dia.custos.outrosDescricao ?? "",
   );
 
+  // 3.2: custo digitado e ainda não guardado no fechamento
+  useNaoSalvo(
+    !dia.fechado &&
+      (lerValor(gasolina) !== (dia.custos.gasolina ?? 0) ||
+        lerValor(almoco) !== (dia.custos.almoco ?? 0) ||
+        lerValor(outros) !== (dia.custos.outros ?? 0) ||
+        outrosDesc.trim() !== (dia.custos.outrosDescricao ?? "")),
+  );
   const vendas = vendasAtivas(estado).filter((v) => v.data === hoje);
   const custos = {
     gasolina: lerValor(gasolina),

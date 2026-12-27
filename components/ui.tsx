@@ -4,6 +4,7 @@
 import { animate, AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { ChevronDown, Info, X } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -11,6 +12,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
+import { EscopoFolha, pedirSaida } from "./sair";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -189,13 +191,16 @@ export function Folha({
   const reduzir = useReducedMotion();
   const controles = useDragControls();
   const largo = useLargo();
+  // X, toque fora, Esc e arrastar perguntam antes se o formulário daqui foi
+  // preenchido. Salvar e Cancelar chamam o aoFechar direto.
+  const tentarFechar = useCallback(() => pedirSaida(aoFechar, { folha: id }), [aoFechar, id]);
 
   useEffect(() => {
     if (!aberta) return;
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && tentarFechar();
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [aberta, aoFechar]);
+  }, [aberta, tentarFechar]);
 
   const fora = largo ? { x: "110%" } : { y: "100%" };
   return (
@@ -208,7 +213,7 @@ export function Folha({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24 }}
-            onClick={aoFechar}
+            onClick={tentarFechar}
           />
           <motion.div
             className={cx(
@@ -226,7 +231,7 @@ export function Folha({
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 120 || info.velocity.y > 600) aoFechar();
+              if (info.offset.y > 120 || info.velocity.y > 600) tentarFechar();
             }}
           >
             <div
@@ -242,11 +247,13 @@ export function Folha({
               <h2 id={id} className="font-titulo text-xl font-bold text-naval">
                 {titulo}
               </h2>
-              <BotaoRedondo rotulo="Fechar" onClick={aoFechar} className="hover:rotate-90">
+              <BotaoRedondo rotulo="Fechar" onClick={tentarFechar} className="hover:rotate-90">
                 <X size={24} />
               </BotaoRedondo>
             </div>
-            <div className="flex-1 overflow-y-auto px-6 pb-6">{children}</div>
+            <div className="flex-1 overflow-y-auto px-6 pb-6">
+              <EscopoFolha id={id}>{children}</EscopoFolha>
+            </div>
             {rodape && (
               <div className="px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[inset_0_1px_0_#E5E8EC]">
                 {rodape}
@@ -281,14 +288,14 @@ function useLargo() {
 }
 
 /**
- * Número que conta até o valor (princípio "o número fala primeiro").
- * Na montagem conta a partir de zero; depois, do valor anterior.
+ * Número que acompanha o valor. Na montagem já mostra o valor final (a tela
+ * nunca passa por "R$ 0"); só as mudanças seguintes contam, em 0,4 s.
  */
 export function NumeroVivo({
   valor,
   formatar,
   className,
-  duracao = 0.6,
+  duracao = 0.4,
 }: {
   valor: number;
   formatar: (v: number) => string;
@@ -296,15 +303,15 @@ export function NumeroVivo({
   duracao?: number;
 }) {
   const reduzir = useReducedMotion();
-  const [mostrado, setMostrado] = useState(reduzir ? valor : 0);
-  const atual = useRef(reduzir ? valor : 0);
+  const [mostrado, setMostrado] = useState(valor);
+  const atual = useRef(valor);
   useEffect(() => {
-    if (reduzir) {
+    if (reduzir || atual.current === valor) {
       atual.current = valor;
       return;
     }
     const controle = animate(atual.current, valor, {
-      duration: duracao,
+      duration: Math.min(duracao, 0.45),
       ease: [0.2, 0.8, 0.2, 1],
       onUpdate: (v) => {
         atual.current = v;

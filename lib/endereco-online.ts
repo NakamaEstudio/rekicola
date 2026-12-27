@@ -3,9 +3,16 @@
 // - Photon (dados do OpenStreetMap): posição → endereço, e endereço → posição.
 // Sem sinal, ou se o serviço falhar, devolvem null e a tela segue com o que
 // foi digitado. Só o endereço ou a posição sai do aparelho, nunca o cliente.
-import { soDigitos } from "./domain/enderecos";
+import { cidadePerto, cidadePorCep, soDigitos } from "./domain/enderecos";
 
-export type EnderecoAchado = { cep?: string; rua?: string; bairro?: string; cidade?: string; uf?: string };
+export type EnderecoAchado = {
+  cep?: string;
+  rua?: string;
+  numero?: string;
+  bairro?: string;
+  cidade?: string;
+  uf?: string;
+};
 export type Ponto = { lat: number; lng: number };
 
 async function buscar<T>(url: string): Promise<T | null> {
@@ -17,12 +24,19 @@ async function buscar<T>(url: string): Promise<T | null> {
   }
 }
 
-/** null = não deu para consultar; "inexistente" = o CEP não existe. */
+/**
+ * null = não deu para consultar; "inexistente" = o CEP não existe.
+ * CEP geral da cidade (88160-000) não tem rua no ViaCEP: a tabela das
+ * cidades da rota responde com cidade e UF.
+ */
 export async function enderecoPorCep(cep: string): Promise<EnderecoAchado | "inexistente" | null> {
   type Resposta = { erro?: unknown; logradouro?: string; bairro?: string; localidade?: string; uf?: string };
   const r = await buscar<Resposta>(`https://viacep.com.br/ws/${soDigitos(cep)}/json/`);
   if (!r) return null;
-  if (r.erro) return "inexistente";
+  if (r.erro) {
+    const c = cidadePorCep(cep);
+    return c ? { cidade: c.nome, uf: c.uf } : "inexistente";
+  }
   return {
     rua: r.logradouro || undefined,
     bairro: r.bairro || undefined,
@@ -37,6 +51,8 @@ type Photon = {
       osm_key?: string;
       name?: string;
       street?: string;
+      housenumber?: string;
+      locality?: string;
       district?: string;
       city?: string;
       state?: string;
@@ -51,12 +67,15 @@ export async function enderecoPorPonto({ lat, lng }: Ponto): Promise<EnderecoAch
   const r = await buscar<Photon>(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`);
   const p = r?.features[0]?.properties;
   if (!p) return null;
+  // Ponto fora de área urbana vem sem cidade: vale a da rota que estiver perto
+  const perto = p.city ? undefined : cidadePerto(lat, lng);
   return {
     cep: p.postcode,
     rua: p.street ?? (p.osm_key === "highway" ? p.name : undefined),
-    bairro: p.district,
-    cidade: p.city,
-    uf: p.state ? UF[p.state] : undefined,
+    numero: p.housenumber,
+    bairro: p.district ?? p.locality,
+    cidade: p.city ?? perto?.nome,
+    uf: (p.state ? UF[p.state] : undefined) ?? perto?.uf,
   };
 }
 

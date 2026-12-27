@@ -136,6 +136,8 @@ export function TelaClientes() {
                           <span className={cx("font-semibold", fiado.status === "atrasado" ? "text-atrasado" : "text-tinta")}>
                             Deve {moeda(fiado.saldo)}
                           </span>
+                        ) : fiado.credito > 0 ? (
+                          <span className="font-semibold text-turquesa-700">Crédito {moeda(fiado.credito)}</span>
                         ) : (
                           <span className="font-semibold text-turquesa-700">Em dia</span>
                         )}

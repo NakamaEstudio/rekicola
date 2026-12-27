@@ -20,7 +20,7 @@ import {
 } from "@/lib/dados/relatorios";
 import type { Estado } from "@/lib/dados/estado";
 import { diaMes, mesAno } from "@/lib/domain/datas";
-import { linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, pct } from "@/lib/formato";
+import { linkWhatsApp, moeda, moedaCurta, NOME_DOCUMENTO, NOME_FORMA, pct, nomeComCodigo } from "@/lib/formato";
 import { BarraEmpilhada, COR_FORMA, partesPorForma } from "../graficos";
 import { CabecalhoPagina, Indicador, Painel } from "../ds";
 import { Ir } from "../nav";
@@ -293,7 +293,7 @@ function EnviarContador({ periodo }: { periodo: Periodo }) {
                           <tbody>
                             {v.itens.slice(0, 3).map((i, n) => (
                               <tr key={n}>
-                                <td className="max-w-0 truncate pr-2 text-tinta">{i.nome}</td>
+                                <td className="max-w-0 truncate pr-2 text-tinta">{nomeComCodigo(i)}</td>
                                 <td className="num text-right">{i.qtd}</td>
                                 <td className="num text-right">{moeda(valoresDosItens(v)[n])}</td>
                               </tr>

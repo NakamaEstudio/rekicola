@@ -4,7 +4,7 @@
 import { somarDias, vencimentoPadrao } from "../domain/datas";
 import { DESGASTE_CARRO } from "../domain/rota";
 import { itensDaVenda } from "./fiscal";
-import { calcularVenda, precoSugerido, TAXA_PADRAO, type FormaPagamento } from "../domain/preco";
+import { calcularVenda, IMPOSTO_PADRAO, precoSugerido, TAXA_PADRAO, type FormaPagamento } from "../domain/preco";
 import type {
   Cliente,
   Configuracao,
@@ -28,16 +28,17 @@ export const HOJE = "2026-12-17";
 
 export const perfis: Perfil[] = [
   { id: "p-renato", nome: "Renato", papel: "dono", email: "renato@rekicola.com.br", whatsapp: "47999990001" },
-  { id: "p-esposa", nome: "Esposa", papel: "admin", email: "adm@rekicola.com.br", whatsapp: "47999990002" },
+  { id: "p-esposa", nome: "Marester", papel: "admin", email: "adm@rekicola.com.br", whatsapp: "47999990002" },
   { id: "p-mae", nome: "Mãe", papel: "contadora", email: "contabil@rekicola.com.br", whatsapp: "47999990003" },
 ];
 
 export const rotas: Rota[] = [
-  { id: "r-litoral", nome: "Litoral Norte", cidades: ["Itapema", "Porto Belo", "Bombinhas"], repeticao: { tipo: "semanal", inicio: "2026-02-05" }, cor: "#00BCAA" },
-  { id: "r-floripa", nome: "Grande Floripa", cidades: ["São José", "Biguaçu"], repeticao: { tipo: "semanal", inicio: "2026-02-02" }, cor: "#1B365D" },
-  { id: "r-tijucas", nome: "Tijucas", cidades: ["Tijucas"], repeticao: { tipo: "semanal", inicio: "2026-02-03" }, cor: "#E8A33D" },
-  { id: "r-palhoca", nome: "Palhoça", cidades: ["Palhoça"], repeticao: { tipo: "quinzenal", inicio: "2026-02-04" }, cor: "#7A8CA5" },
-  { id: "r-itajai", nome: "Itajaí e BC", cidades: ["Itajaí", "Balneário Camboriú"], repeticao: { tipo: "mensal", inicio: "2026-02-09" }, cor: "#D64545" },
+  { id: "r-litoral", nome: "Litoral Norte", cidades: ["Itapema", "Porto Belo", "Bombinhas"], repeticao: { cada: "semana", intervalo: 1, dias: [4], inicio: "2026-02-05" }, cor: "#00BCAA" },
+  { id: "r-floripa", nome: "Grande Floripa", cidades: ["São José", "Biguaçu"], repeticao: { cada: "semana", intervalo: 1, dias: [1], inicio: "2026-02-02" }, cor: "#1B365D" },
+  { id: "r-tijucas", nome: "Tijucas", cidades: ["Tijucas"], repeticao: { cada: "semana", intervalo: 1, dias: [2], inicio: "2026-02-03" }, cor: "#E8A33D" },
+  { id: "r-palhoca", nome: "Palhoça", cidades: ["Palhoça"], repeticao: { cada: "semana", intervalo: 2, dias: [3], inicio: "2026-02-04" }, cor: "#7A8CA5" },
+  // Era "todo mês no dia 9" (sábado em 9/1): agora a 2ª sexta do mês
+  { id: "r-itajai", nome: "Itajaí e BC", cidades: ["Itajaí", "Balneário Camboriú"], repeticao: { cada: "mes", intervalo: 1, dias: [5], semana: 2, inicio: "2026-02-13" }, cor: "#D64545" },
 ];
 
 type Base = Omit<Cliente, "ativo"> & { ativo?: boolean };
@@ -410,6 +411,7 @@ export const configuracao: Configuracao = {
   empresa: { nome: "Rekicola", cnpj: "00.000.000/0000-00", whatsapp: "47999990001" },
   contador: { nome: "Contadora", whatsapp: "47999990003" },
   taxa: TAXA_PADRAO,
+  imposto: IMPOSTO_PADRAO,
   convites: [],
   inicio: { clientes: true, produtos: true, estoque: false },
 };

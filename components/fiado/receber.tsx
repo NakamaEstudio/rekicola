@@ -11,7 +11,7 @@ import { useLoja } from "@/lib/dados/loja";
 import type { DocumentoFiscal, PagamentoFiado } from "@/lib/dados/tipos";
 import { diaMes } from "@/lib/domain/datas";
 import { alocarFIFO } from "@/lib/domain/fiado";
-import type { FormaPagamento } from "@/lib/domain/preco";
+import { arredondar, type FormaPagamento } from "@/lib/domain/preco";
 import {
   lerValor,
   linkWhatsApp,
@@ -19,6 +19,7 @@ import {
   NOME_DOCUMENTO,
   NOME_FORMA,
 } from "@/lib/formato";
+import { useNaoSalvo } from "../sair";
 import { AnelFiado, partesFiado } from "./anel";
 import { Comprovante } from "./comprovante";
 import { HistoricoCompras } from "./historico-compras";
@@ -27,11 +28,15 @@ import { Botao, CampoValor, CheckDesenhado, Chip, ComDica, cx, Folha, RodapeFolh
 
 const FORMAS_RECEBER: FormaPagamento[] = ["dinheiro", "pix_pj", "pix_pf", "cheque", "cartao", "boleto"];
 
-/** R23: PIX PJ, cheque, cartão e boleto pedem NF ou cupom. */
-export const EXIGE_DOCUMENTO: FormaPagamento[] = ["pix_pj", "cheque", "cartao", "boleto"];
+/**
+ * R23: PIX PJ, cartão e boleto pedem NF ou cupom. Cheque deixa escolher "Sem
+ * nota": sem pedido de nota ele entra como dinheiro (reunião de 17/12).
+ */
+export const EXIGE_DOCUMENTO: FormaPagamento[] = ["pix_pj", "cartao", "boleto"];
 
 export function documentoPadrao(forma: FormaPagamento): DocumentoFiscal {
-  return EXIGE_DOCUMENTO.includes(forma) ? "nf" : "sem_nota";
+  // Cheque continua abrindo em nota, como antes; só passou a aceitar "Sem nota"
+  return EXIGE_DOCUMENTO.includes(forma) || forma === "cheque" ? "nf" : "sem_nota";
 }
 
 export function SeletorDocumento({
@@ -78,12 +83,12 @@ export function TextoDiasSemZerar({ fiado }: { fiado: FiadoCliente }) {
  * R33: o texto combinado com o Renato em 18/12, palavra por palavra. Cobra só
  * o que já venceu; para quem está no prazo, "vence" no lugar de "venceu".
  */
-export function linkCobrar(nome: string, whatsapp: string, fiado: FiadoCliente, hoje: string) {
+export function linkCobrar(nome: string, whatsapp: string, fiado: FiadoCliente, hoje: string, quemCobra = "Marester") {
   const atrasado = fiado.status === "atrasado";
   const valor = atrasado ? partesFiado(fiado, hoje).atrasado : fiado.saldo;
   return linkWhatsApp(
     whatsapp,
-    `Oi, ${nome} aqui é a Marester do financeiro da Rekicola, estou passando para lembrar do seu débito no valor de ${moeda(valor)}, que ${atrasado ? "venceu" : "vence"} dia ${diaMes(fiado.vence ?? hoje)}, podemos acertar este valor ? Obrigada, fico no aguardo da sua resposta`,
+    `Oi, ${nome} aqui é a ${quemCobra} do financeiro da Rekicola, estou passando para lembrar do seu débito no valor de ${moeda(valor)}, que ${atrasado ? "venceu" : "vence"} dia ${diaMes(fiado.vence ?? hoje)}, podemos acertar este valor ? Obrigada, fico no aguardo da sua resposta`,
   );
 }
 
@@ -116,8 +121,14 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
   // Lido uma vez ao abrir: depois de confirmar, os itens saem da lista.
   const pedidos = useMemo(() => pedidosParaNF(estado, clienteId), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const valor = Math.min(lerValor(texto), fiado.saldo);
-  const marcados = escolha ?? sugerirItensNF(pedidos, valor);
+  // 2.5: aceita mais do que o débito; o que passa fica de crédito do cliente
+  const valor = arredondar(lerValor(texto));
+  const sobra = arredondar(Math.max(0, valor - fiado.saldo));
+  // O valor a mais não entra na NF: a nota cobre só o que abateu compra
+  const paraNF = arredondar(valor - sobra);
+  const marcados = escolha ?? sugerirItensNF(pedidos, paraNF);
+  const [confirmando, setConfirmando] = useState(false);
+  useNaoSalvo(!feito && (texto.trim() !== "" || obsContadora.trim() !== "" || escolha !== null));
 
   if (feito) return <Recibo clienteId={clienteId} {...feito} aoFechar={aoFechar} />;
 
@@ -125,6 +136,10 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
   const { atrasado } = partesFiado(fiado, hoje);
 
   function confirmar() {
+    if (sobra > 0 && !confirmando) {
+      setConfirmando(true);
+      return;
+    }
     const comNota = documento !== "sem_nota";
     const itensNF = comNota
       ? pedidos.flatMap((p) => p.itens).filter((i) => marcados.has(chaveItem(i)))
@@ -134,6 +149,7 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
       clienteId,
       data: hoje,
       valor,
+      credito: sobra > 0 ? sobra : undefined,
       forma,
       documento,
       itensNF: itensNF?.length ? itensNF : undefined,
@@ -165,18 +181,29 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
       <HistoricoCompras clienteId={clienteId} />
 
       <div>
-        <CampoValor rotulo="Quanto pagou" valor={texto} aoMudar={setTexto} />
+        <CampoValor
+          rotulo="Quanto pagou"
+          valor={texto}
+          aoMudar={(t) => {
+            setTexto(t);
+            setConfirmando(false);
+          }}
+        />
         <div className="mt-2 flex flex-wrap gap-2">
           {[500, 1000].filter((v) => v < fiado.saldo).map((v) => (
             <Chip key={v} onClick={() => setTexto(String(v))}>{moeda(v).replace(",00", "")}</Chip>
           ))}
-          <Chip onClick={() => setTexto(fiado.saldo.toFixed(2).replace(".", ","))}>Quitar tudo</Chip>
+          {fiado.saldo > 0 && (
+            <Chip onClick={() => setTexto(fiado.saldo.toFixed(2).replace(".", ","))}>Quitar tudo</Chip>
+          )}
         </div>
       </div>
 
       <div className="flex items-center justify-between rounded-2xl bg-white ring-1 ring-linha ring-inset px-4 py-4">
-        <span className="text-sm text-suave">Fica devendo</span>
-        {valor > 0 && fica === 0 ? (
+        <span className="text-sm text-suave">{sobra > 0 ? "Fica de crédito" : "Fica devendo"}</span>
+        {sobra > 0 ? (
+          <span className="num text-xl text-turquesa-700">{moeda(sobra)}</span>
+        ) : valor > 0 && fica === 0 ? (
           <Selo tom="ok">Conta zerada</Selo>
         ) : (
           <span className="num text-xl text-tinta">{moeda(fica)}</span>
@@ -203,7 +230,7 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
 
       <div>
         {EXIGE_DOCUMENTO.includes(forma) ? (
-          <ComDica rotulo="Por que precisa de nota" dica="PIX PJ, cheque, cartão e boleto pedem nota ou cupom." className="mb-2">
+          <ComDica rotulo="Por que precisa de nota" dica="PIX PJ, cartão e boleto pedem nota ou cupom." className="mb-2">
             {(botao) => (
               <Rotulo className="flex items-center gap-1">
                 Documento {botao}
@@ -234,8 +261,13 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
                   pedidos={pedidos}
                   marcados={marcados}
                   aoMudar={setEscolha}
-                  valorPago={valor}
+                  valorPago={paraNF}
                 />
+                {sobra > 0 && (
+                  <p className="text-sm text-suave">
+                    Os <span className="num">{moeda(sobra)}</span> que ficam de crédito não entram nesta nota.
+                  </p>
+                )}
                 <label className="block">
                   <span className="mb-2 block text-sm text-suave">Observação para a contadora</span>
                   <textarea
@@ -253,9 +285,25 @@ function Receber({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => v
       </div>
 
       <RodapeFolha>
-        <Botao tamanho="g" disabled={valor <= 0} onClick={confirmar} className="w-full">
-          Confirmar {valor > 0 ? moeda(valor) : ""}
-        </Botao>
+        {confirmando ? (
+          <div className="flex flex-col gap-2" role="alertdialog" aria-label="Guardar crédito">
+            <p className="text-center font-semibold text-tinta">
+              Guardar <span className="num">{moeda(sobra)}</span> de crédito para {c.nome}?
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Botao variante="contorno" onClick={() => setConfirmando(false)}>
+                Voltar
+              </Botao>
+              <Botao variante="turquesa" onClick={confirmar}>
+                Guardar crédito
+              </Botao>
+            </div>
+          </div>
+        ) : (
+          <Botao tamanho="g" disabled={valor <= 0} onClick={confirmar} className="w-full">
+            Confirmar {valor > 0 ? moeda(valor) : ""}
+          </Botao>
+        )}
       </RodapeFolha>
     </div>
   );
@@ -276,15 +324,18 @@ function Recibo({
   const c = cliente(estado, clienteId);
   const agora = fiadoDo(estado, clienteId, hoje);
   const { valor, itensNF } = pagamento;
+  const credito = pagamento.credito ?? 0;
   // R31: mostra como o valor abateu as compras, da mais antiga para a mais nova
   const depois = alocarFIFO(antes.compras.map((x) => ({ ...x, total: x.aberto })), [
-    { id: "novo", data: hoje, valor },
+    { id: "novo", data: hoje, valor: arredondar(valor - credito) },
   ]);
   return (
     <div className="flex flex-col items-center gap-4 pt-2 text-center">
       <CheckDesenhado />
       <p className="num text-4xl text-naval">{moeda(valor)}</p>
-      {agora.saldo === 0 ? (
+      {credito > 0 ? (
+        <Selo tom="ok">Ficou {moeda(credito)} de crédito</Selo>
+      ) : agora.saldo === 0 ? (
         <Selo tom="ok">Conta zerada</Selo>
       ) : (
         <p className="text-suave">
@@ -303,7 +354,7 @@ function Recibo({
           <span className="num">{moeda(itensNF.reduce((s, i) => s + i.valor, 0))}</span>
         </motion.p>
       )}
-      <Comprovante pagamento={pagamento} nomeCliente={c.nome} whatsapp={c.whatsapp} compras={depois} resta={agora.saldo} />
+      <Comprovante pagamento={pagamento} nomeCliente={c.nome} whatsapp={c.whatsapp} compras={depois} resta={agora.saldo} creditoTotal={agora.credito} />
       <RodapeFolha className="self-stretch">
         <Botao tamanho="g" variante="contorno" className="w-full" onClick={aoFechar}>
           Pronto
@@ -328,7 +379,7 @@ export function BotaoCobrar({
   const fiado = fiadoDo(estado, clienteId, hoje);
   return (
     <a
-      href={linkCobrar(c.nome, c.whatsapp, fiado, hoje)}
+      href={linkCobrar(c.nome, c.whatsapp, fiado, hoje, estado.perfis.find((p) => p.papel === "admin")?.nome)}
       target="_blank"
       rel="noreferrer"
       className={cx(

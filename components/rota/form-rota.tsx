@@ -1,22 +1,58 @@
 "use client";
 // A8 Nova rota / editar (R02): nome, cidades, os clientes delas aparecem,
-// divide em 1 e 2 se for grande, e a data com a repetição.
+// divide em 1 e 2 se for grande, e a repetição por dia da semana (R03).
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useSairSemSalvar } from "../sair";
 import { simples } from "@/lib/busca";
 import { rotasAtivas } from "@/lib/dados/consultas";
 import { novoId } from "@/lib/dados/estado";
 import { useLoja } from "@/lib/dados/loja";
 import type { Cliente, Rota } from "@/lib/dados/tipos";
-import { type DataISO, dataCurta, somarDias } from "@/lib/domain/datas";
-import { choque, dividirEmDuas, textoRepeticao, type Repeticao, type TipoRepeticao } from "@/lib/domain/rotas";
+import { type DataISO, dataCurta, diaDaSemana, somarDias } from "@/lib/domain/datas";
+import {
+  choque, comRegra, dividirEmDuas, proximaData, semanaDoMesDe, textoRepeticao,
+  type Fim, type Regra, type Repeticao, type SemanaDoMes,
+} from "@/lib/domain/rotas";
 import { Botao, Chip, ComDica, cx, Folha, RodapeFolha, Rotulo } from "../ui";
 
 /** A partir daqui o app oferece dividir em 1 e 2. */
 const ROTA_GRANDE = 12;
 const CORES = ["#00BCAA", "#1B365D", "#E8A33D", "#7A8CA5", "#D64545", "#7B5EA7", "#3E8E41", "#C2185B", "#2F80C2", "#8D5B3A"];
-const TIPOS: TipoRepeticao[] = ["semanal", "quinzenal", "mensal"];
+
+type Modo = "semanal" | "quinzenal" | "mensal" | "personalizado";
+const MODOS: [Modo, string][] = [
+  ["semanal", "Toda semana"],
+  ["quinzenal", "A cada 15 dias"],
+  ["mensal", "Todo mês"],
+  ["personalizado", "Personalizado"],
+];
+/** Segunda primeiro, como na agenda de quem trabalha na rua. */
+const DIAS: [number, string, string][] = [
+  [1, "Seg", "Segunda"],
+  [2, "Ter", "Terça"],
+  [3, "Qua", "Quarta"],
+  [4, "Qui", "Quinta"],
+  [5, "Sex", "Sexta"],
+  [6, "Sáb", "Sábado"],
+  [0, "Dom", "Domingo"],
+];
+const SEMANAS: [SemanaDoMes, string][] = [[1, "1ª"], [2, "2ª"], [3, "3ª"], [4, "4ª"], ["ultima", "Última"]];
+type TipoFim = "nunca" | "data" | "vezes";
+const FINS: [TipoFim, string][] = [["nunca", "Nunca"], ["data", "Numa data"], ["vezes", "Depois de N vezes"]];
+
+/** O que cada parte da rota escolhe; vazio segue o primeiro dia. */
+type Parte = { inicio: DataISO; dias: number[] | null; semana: SemanaDoMes | null };
+
+function modoDe(r?: Regra): Modo {
+  if (!r) return "semanal";
+  if (r.fim) return "personalizado";
+  if (r.cada === "semana" && r.intervalo === 1) return "semanal";
+  if (r.cada === "semana" && r.intervalo === 2 && r.dias.length === 1) return "quinzenal";
+  if (r.cada === "mes" && r.intervalo === 1 && r.dias.length === 1) return "mensal";
+  return "personalizado";
+}
 const CAMPO =
   "h-12 w-full min-w-0 rounded-2xl bg-white px-4 text-tinta outline-none ring-1 ring-linha ring-inset focus:ring-2 focus:ring-turquesa";
 
@@ -43,11 +79,20 @@ function FormRota({ rota, inicioSugerido, aoFechar }: { rota?: Rota; inicioSuger
   const [outra, setOutra] = useState("");
   // Só o que foi tocado; o resto segue a regra de `marcado`
   const [toques, setToques] = useState<Record<string, boolean>>({});
-  const [tipo, setTipo] = useState<TipoRepeticao>(rota?.repeticao.tipo ?? "semanal");
-  const [inicio, setInicio] = useState(inicioSugerido);
+  const atual = rota?.repeticao;
+  const [modo, setModo] = useState<Modo>(modoDe(atual));
+  const [parte1, setParte1] = useState<Parte>({ inicio: inicioSugerido, dias: atual?.dias ?? null, semana: atual?.semana ?? null });
+  const [parte2, setParte2] = useState<Parte>({ inicio: somarDias(inicioSugerido, 1), dias: null, semana: null });
+  // Só do "Personalizado"
+  const [intervalo, setIntervalo] = useState(String(atual?.intervalo ?? 3));
+  const [cada, setCada] = useState<Regra["cada"]>(atual?.cada ?? "semana");
+  const [tipoFim, setTipoFim] = useState<TipoFim>(atual?.fim?.tipo ?? "nunca");
+  const [fimData, setFimData] = useState(atual?.fim?.tipo === "data" ? atual.fim.ate : "");
+  const [fimVezes, setFimVezes] = useState(atual?.fim?.tipo === "vezes" ? String(atual.fim.n) : "10");
   const [dividir, setDividir] = useState(false);
-  const [inicio2, setInicio2] = useState(somarDias(inicioSugerido, 1));
   const [excluir, setExcluir] = useState(false);
+  // 3.2: campo digitado e chip tocado contam como mudança
+  const { vigia } = useSairSemSalvar();
 
   const rotas = rotasAtivas(estado);
   const tem = (lista: string[], cidade: string) => lista.some((c) => simples(c) === simples(cidade));
@@ -67,16 +112,86 @@ function FormRota({ rota, inicioSugerido, aoFechar }: { rota?: Rota; inicioSuger
   const grande = escolhidos.length >= ROTA_GRANDE;
   const emDuas = grande && dividir;
   const partes = emDuas ? dividirEmDuas(escolhidos) : [escolhidos];
-  const inicios = emDuas ? [inicio, inicio2] : [inicio];
-  const repeticao = (i: number): Repeticao => ({ tipo, inicio: inicios[i] });
-  const pronto = nome.trim() !== "" && cidades.length > 0 && inicios.every(Boolean);
+  const definidas = emDuas ? [parte1, parte2] : [parte1];
 
-  const choques = inicios.filter(Boolean).flatMap((_, i) =>
+  const porMes = modo === "mensal" || (modo === "personalizado" && cada === "mes");
+  // Quinzenal e mensal pedem um dia só; os outros aceitam vários
+  const umDia = modo === "quinzenal" || porMes;
+  const n = Math.floor(Number(intervalo));
+  const vezes = Math.floor(Number(fimVezes));
+  const fim: Fim | undefined =
+    modo !== "personalizado" || tipoFim === "nunca" ? undefined : tipoFim === "data" ? { tipo: "data", ate: fimData } : { tipo: "vezes", n: vezes };
+  const fimCerto = !fim || (fim.tipo === "data" ? fim.ate !== "" && definidas.every((p) => fim.ate >= p.inicio) : fim.n >= 1);
+  const regraCerta = (modo !== "personalizado" || n >= 1) && fimCerto;
+
+  const diasDa = (p: Parte) => {
+    const dias = p.dias?.length ? p.dias : [diaDaSemana(p.inicio)];
+    return umDia ? dias.slice(0, 1) : dias;
+  };
+  const semanaDa = (p: Parte) => p.semana ?? semanaDoMesDe(p.inicio);
+  /** A regra da parte; a que já existe leva junto as datas mudadas à mão. */
+  const repeticao = (i: number): Repeticao =>
+    comRegra(
+      {
+        cada: porMes ? "mes" : "semana",
+        intervalo: modo === "quinzenal" ? 2 : modo === "personalizado" ? Math.max(1, n || 1) : 1,
+        dias: diasDa(definidas[i]),
+        semana: porMes ? semanaDa(definidas[i]) : undefined,
+        inicio: definidas[i].inicio,
+        fim,
+      },
+      i === 0 ? atual : undefined,
+    );
+  const datasCertas = definidas.every((p) => p.inicio);
+  const pronto = nome.trim() !== "" && cidades.length > 0 && datasCertas && regraCerta;
+
+  const choques = !datasCertas || !regraCerta ? [] : definidas.flatMap((_, i) =>
     rotas
       .filter((r) => r.id !== rota?.id)
       .map((r) => ({ nome: r.nome, data: choque(repeticao(i), r.repeticao, hoje) }))
       .filter((x) => x.data !== undefined),
   );
+
+  /** Dias (e semana do mês) de uma parte, com as próximas datas para conferir. */
+  const escolhaDe = (p: Parte, mudar: (p: Parte) => void, i: number) => {
+    const dias = diasDa(p);
+    const tocar = (d: number) => {
+      if (umDia) return mudar({ ...p, dias: [d] });
+      const novos = dias.includes(d) ? dias.filter((x) => x !== d) : [...dias, d];
+      // Pelo menos um dia fica marcado
+      if (novos.length) mudar({ ...p, dias: novos });
+    };
+    const r = p.inicio && regraCerta ? repeticao(i) : undefined;
+    const proximas: DataISO[] = [];
+    if (r) for (let d = proximaData(r, r.inicio); d && proximas.length < 3; d = proximaData(r, somarDias(d, 1))) proximas.push(d);
+    return (
+      <>
+        {porMes && (
+          <div role="group" aria-label="Semana do mês" className="flex flex-wrap gap-2">
+            {SEMANAS.map(([s, nomeSemana]) => (
+              <Chip key={s} ativo={semanaDa(p) === s} onClick={() => mudar({ ...p, semana: s })}>
+                {nomeSemana}
+              </Chip>
+            ))}
+          </div>
+        )}
+        <div role="group" aria-label={umDia ? "Dia da semana" : "Dias da semana"} className="flex flex-wrap gap-2">
+          {DIAS.map(([d, curto, longo]) => (
+            <Chip key={d} ativo={dias.includes(d)} onClick={() => tocar(d)}>
+              <span aria-hidden>{curto}</span>
+              <span className="sr-only">{longo}</span>
+            </Chip>
+          ))}
+        </div>
+        {r && (
+          <p aria-live="polite" className="text-sm text-suave">
+            <span className="font-semibold text-tinta first-letter:uppercase">{textoRepeticao(r)}</span>
+            {proximas.length > 0 ? ` · ${proximas.map(dataCurta).join("; ")}` : " · nenhuma data"}
+          </p>
+        )}
+      </>
+    );
+  };
 
   function incluirCidade() {
     const nova = outra.trim();
@@ -138,6 +253,7 @@ function FormRota({ rota, inicioSugerido, aoFechar }: { rota?: Rota; inicioSuger
 
   return (
     <form
+      {...vigia}
       onSubmit={(e) => {
         e.preventDefault();
         salvar();
@@ -241,20 +357,75 @@ function FormRota({ rota, inicioSugerido, aoFechar }: { rota?: Rota; inicioSuger
       )}
 
       <section className="flex flex-col gap-2">
-        <label className="flex flex-col gap-2">
-          <Rotulo>{emDuas ? "Primeiro dia da parte 1" : "Primeiro dia"}</Rotulo>
-          <input type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className={CAMPO} />
-        </label>
-        {inicio && (
-          <div className="flex flex-wrap gap-2">
-            {TIPOS.map((t) => (
-              <Chip key={t} ativo={tipo === t} onClick={() => setTipo(t)}>
-                <span className="first-letter:uppercase">{textoRepeticao({ tipo: t, inicio })}</span>
-              </Chip>
-            ))}
+        <Rotulo>Repetir</Rotulo>
+        <div className="flex flex-wrap gap-2">
+          {MODOS.map(([m, rotulo]) => (
+            <Chip key={m} ativo={modo === m} onClick={() => setModo(m)}>
+              {rotulo}
+            </Chip>
+          ))}
+        </div>
+        {modo === "personalizado" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-tinta">A cada</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={52}
+              value={intervalo}
+              onChange={(e) => setIntervalo(e.target.value)}
+              aria-label="De quanto em quanto"
+              className={cx(CAMPO, "num w-20 text-center")}
+            />
+            <Chip ativo={cada === "semana"} onClick={() => setCada("semana")}>
+              {n === 1 ? "semana" : "semanas"}
+            </Chip>
+            <Chip ativo={cada === "mes"} onClick={() => setCada("mes")}>
+              {n === 1 ? "mês" : "meses"}
+            </Chip>
           </div>
         )}
       </section>
+
+      <section className="flex flex-col gap-2">
+        <label className="flex flex-col gap-2">
+          <Rotulo>{emDuas ? "Primeiro dia da parte 1" : modo === "quinzenal" ? "Semana de início" : "Primeiro dia"}</Rotulo>
+          <input type="date" required value={parte1.inicio} onChange={(e) => setParte1({ ...parte1, inicio: e.target.value })} className={CAMPO} />
+        </label>
+        {escolhaDe(parte1, setParte1, 0)}
+      </section>
+
+      {modo === "personalizado" && (
+        <section className="flex flex-col gap-2">
+          <Rotulo>Termina</Rotulo>
+          <div className="flex flex-wrap gap-2">
+            {FINS.map(([t, rotulo]) => (
+              <Chip key={t} ativo={tipoFim === t} onClick={() => setTipoFim(t)}>
+                {rotulo}
+              </Chip>
+            ))}
+          </div>
+          {tipoFim === "data" && (
+            <input type="date" required min={parte1.inicio} value={fimData} onChange={(e) => setFimData(e.target.value)} aria-label="Último dia" className={CAMPO} />
+          )}
+          {tipoFim === "vezes" && (
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={999}
+                value={fimVezes}
+                onChange={(e) => setFimVezes(e.target.value)}
+                aria-label="Quantas vezes"
+                className={cx(CAMPO, "num w-24 text-center")}
+              />
+              <span className="text-sm text-tinta">{vezes === 1 ? "vez" : "vezes"}</span>
+            </div>
+          )}
+        </section>
+      )}
 
       {grande && (
         <section className="flex flex-col gap-2">
@@ -274,8 +445,9 @@ function FormRota({ rota, inicioSugerido, aoFechar }: { rota?: Rota; inicioSuger
                 </p>
                 <label className="flex flex-col gap-2">
                   <Rotulo>Primeiro dia da parte 2</Rotulo>
-                  <input type="date" required value={inicio2} onChange={(e) => setInicio2(e.target.value)} className={CAMPO} />
+                  <input type="date" required value={parte2.inicio} onChange={(e) => setParte2({ ...parte2, inicio: e.target.value })} className={CAMPO} />
                 </label>
+                {escolhaDe(parte2, setParte2, 1)}
               </motion.div>
             )}
           </AnimatePresence>

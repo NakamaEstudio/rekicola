@@ -1,13 +1,14 @@
 "use client";
 // D2 Dar entrada (R46, R47): o que está para repor já vem sugerido; cada
 // produto mostra "tem X · fica Y", a quantidade e o custo desta compra.
+import { useNaoSalvo } from "../sair";
 import { Plus, Search, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { contem } from "@/lib/busca";
 import { useLoja } from "@/lib/dados/loja";
 import { lerEntradaRapida, statusEstoque } from "@/lib/domain/estoque";
-import { lerValor, moeda } from "@/lib/formato";
+import { lerValor, moeda, nomeComCodigo } from "@/lib/formato";
 import { Botao, CheckDesenhado, Chip, ComDica, cx, entrada, Rotulo, saida } from "../ui";
 import { Passo, textoValor } from "./comum";
 
@@ -19,12 +20,15 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
   // R46: o que está abaixo do mínimo entra sugerido, até o dobro do mínimo
   const [linhas, setLinhas] = useState<LinhaEntrada[]>(() =>
     estado.produtos
-      .filter((p) => statusEstoque(p.estoque, p.minimo) === "repor")
+      .filter((p) => !p.inativoEm && statusEstoque(p.estoque, p.minimo) === "repor")
       .map((p) => ({ produtoId: p.id, qtd: Math.max(1, p.minimo * 2 - p.estoque), custoTxt: textoValor(p.custo) })),
   );
   const [busca, setBusca] = useState("");
   const [fornecedorId, setFornecedorId] = useState<string | undefined>();
   const [feito, setFeito] = useState<{ produtos: number; unidades: number; total: number } | null>(null);
+  const [inicial] = useState(linhas);
+  // 3.2: mexeu na entrada (a sugestão de repor que já vem pronta não conta)
+  useNaoSalvo(!feito && (linhas !== inicial || fornecedorId !== undefined));
 
   const produto = (id: string) => estado.produtos.find((p) => p.id === id);
   const naLista = new Set(linhas.map((l) => l.produtoId));
@@ -144,7 +148,7 @@ export function DarEntrada({ aoFechar }: { aoFechar: () => void }) {
                     {p.sku}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{p.nome}</span>
+                    <span className="block truncate text-sm font-medium">{nomeComCodigo(p)}</span>
                     <span className="block text-xs text-suave">tem {p.estoque} · mín. {p.minimo}</span>
                   </span>
                   <Plus size={16} className="shrink-0 text-naval" />

@@ -3,6 +3,7 @@
 // e a tela anima de acordo (ver ::view-transition no globals.css).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { haMudancas, pedirSaida } from "./sair";
 import {
   addTransitionType,
   startTransition,
@@ -24,12 +25,33 @@ export function tiposDe(sentido: Sentido) {
   return [TIPO[sentido]];
 }
 
-/** Link com transição de tela. */
+/**
+ * Link com transição de tela. Se há formulário preenchido e não salvo
+ * (components/sair.tsx), pergunta antes de sair.
+ */
 export function Ir({
   sentido = "avanca",
+  onNavigate,
   ...props
 }: ComponentProps<typeof Link> & { sentido?: Sentido }) {
-  return <Link {...props} transitionTypes={tiposDe(sentido)} />;
+  const router = useRouter();
+  return (
+    <Link
+      {...props}
+      transitionTypes={tiposDe(sentido)}
+      onNavigate={(e) => {
+        onNavigate?.(e);
+        if (!haMudancas() || typeof props.href !== "string") return;
+        const href = props.href;
+        e.preventDefault();
+        pedirSaida(() =>
+          props.replace
+            ? router.replace(href, { transitionTypes: tiposDe(sentido) })
+            : router.push(href, { transitionTypes: tiposDe(sentido) }),
+        );
+      }}
+    />
+  );
 }
 
 /** router.push / replace com transição de tela. */

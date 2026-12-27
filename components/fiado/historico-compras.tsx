@@ -7,7 +7,7 @@ import { fichaDo } from "@/lib/dados/consultas";
 import { notaDaVenda } from "@/lib/dados/fiscal";
 import { useLoja } from "@/lib/dados/loja";
 import { dataComAno } from "@/lib/domain/datas";
-import { moeda, NOME_FORMA } from "@/lib/formato";
+import { moeda, NOME_FORMA, nomeComCodigo } from "@/lib/formato";
 import { cx, Rotulo, Selo } from "../ui";
 
 const NOTA = { com: "Com nota", parte: "Parte com nota", sem: "Sem nota" } as const;
@@ -60,7 +60,7 @@ export function HistoricoCompras({ clienteId }: { clienteId: string }) {
                   {v.itens.map((i, n) => (
                     <li key={n} className="flex justify-between gap-4">
                       <span className="min-w-0 text-tinta">
-                        <span className="num">{i.qtd}</span> × {i.nome}
+                        <span className="num">{i.qtd}</span> × {nomeComCodigo(i)}
                       </span>
                       <span className="num shrink-0 text-tinta">{moeda(i.qtd * i.preco)}</span>
                     </li>

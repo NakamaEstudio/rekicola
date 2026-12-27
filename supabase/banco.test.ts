@@ -8,8 +8,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GRAVAM, redutor, type Acao, type Estado } from "../lib/dados/estado";
 import { estadoInicial } from "../lib/dados/exemplo";
 import type { Base } from "../lib/dados/fonte";
+import { IMPOSTO_PADRAO, TAXA_PADRAO } from "../lib/domain/preco";
 import { DESGASTE_CARRO } from "../lib/domain/rota";
 import type { Venda } from "../lib/dados/tipos";
+import { aconteceEm, type Repeticao } from "../lib/domain/rotas";
 
 const HOJE = "2026-12-17";
 const DIA = `dia-${HOJE}`;
@@ -40,9 +42,16 @@ const aplicar = (quem: string | null, acao: unknown, idem = uid(n++), dia: strin
 const estado = async (quem: string) =>
   (await como<{ e: Base }>(quem, "select public.estado_inicial($1) e", [HOJE]))[0].e;
 
-async function novoBanco() {
-  db = new PGlite();
-  await db.exec(`
+const PASTA = new URL("./migrations/", import.meta.url);
+const MIGRATIONS = readdirSync(PASTA).sort();
+const migrar = async (banco: PGlite, arquivos: string[]) => {
+  for (const f of arquivos) await banco.exec(readFileSync(new URL(f, PASTA), "utf8"));
+};
+
+/** O que o Supabase já traz pronto: os papéis e o esquema auth. */
+async function supabaseVazio() {
+  const banco = new PGlite();
+  await banco.exec(`
     create role anon nologin; create role authenticated nologin;
     grant usage on schema public to anon, authenticated;
     -- padrão do Supabase: tudo o que nasce em public vem liberado
@@ -53,8 +62,12 @@ async function novoBanco() {
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
     create function auth.uid() returns uuid language sql stable as
       $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;`);
-  const pasta = new URL("./migrations/", import.meta.url);
-  for (const f of readdirSync(pasta).sort()) await db.exec(readFileSync(new URL(f, pasta), "utf8"));
+  return banco;
+}
+
+async function novoBanco() {
+  db = await supabaseVazio();
+  await migrar(db, MIGRATIONS);
   await db.exec(readFileSync(new URL("./empresa-rekicola.sql", import.meta.url), "utf8"));
   await db.exec(`insert into public.empresas (id, nome) values ('${uid(50)}', 'Outra');
     insert into public.convites (empresa_id, id, nome, email, papel, data)
@@ -73,8 +86,8 @@ async function novoBanco() {
   for (const [id, email] of contas) await db.query("insert into auth.users values ($1, $2, now())", [id, email]);
   for (const dono of [A.dono, G.dono])
     for (const r of demo.rotas) await db.query(
-      "insert into public.rotas (empresa_id, id, nome, cidades, repete, inicio, cor) select empresa_id, $2, $3, $4, $5, $6, $7 from public.perfis where id = $1",
-      [dono, r.id, r.nome, r.cidades, r.repeticao.tipo, r.repeticao.inicio, r.cor],
+      "insert into public.rotas (empresa_id, id, nome, cidades, repeticao, cor) select empresa_id, $2, $3, $4, $5::jsonb, $6 from public.perfis where id = $1",
+      [dono, r.id, r.nome, r.cidades, JSON.stringify(r.repeticao), r.cor],
     );
 }
 
@@ -136,6 +149,8 @@ describe("banco do Supabase", () => {
 
   it("todas as ações: o banco chega ao mesmo estado que o app", async () => {
     const inicio = await estado(A.dono);
+    // Empresa nova começa com imposto e taxa de 10% (IMPOSTO_PADRAO e TAXA_PADRAO)
+    expect(inicio.config).toMatchObject({ taxa: TAXA_PADRAO, imposto: IMPOSTO_PADRAO });
     // O dia nasce no banco; no app ele entra no redutor na fase 4
     for (const cliente of demo.clientes.filter((c) => c.ativo)) await aplicar(A.dono, { tipo: "novo_cliente", cliente });
     await aplicar(A.dono, { tipo: "abrir_dia", data: HOJE, rotaId: "r-litoral", clienteIds: [c1.id, c2.id, c3.id, c4.id] }, uid(n++), null);
@@ -147,6 +162,12 @@ describe("banco do Supabase", () => {
 
     const vis = (clienteId: string) => `vi-${DIA}-${clienteId}`;
     const nfItem = { vendaId: "v-1", indice: 0, sku: p1.sku, nome: p1.nome, qtd: 2, valor: 178.83 };
+    // Uma data mudada, uma pulada e a regra de antes de um "esta e as próximas"
+    const mudada: Repeticao = {
+      cada: "semana", intervalo: 1, dias: [2, 4], inicio: "2026-12-22", fim: { tipo: "data", ate: "2027-06-30" },
+      excecoes: [{ de: "2026-12-24", para: "2026-12-23" }, { de: "2026-12-31" }],
+      anteriores: [{ cada: "semana", intervalo: 1, dias: [4], inicio: "2026-02-05", fim: { tipo: "data", ate: "2026-12-21" } }],
+    };
     const acoes: Acao[] = [
       ...demo.fornecedores.map((fornecedor) => ({ tipo: "novo_fornecedor", fornecedor }) as const),
       { tipo: "nova_categoria", nome: " Tintas " },
@@ -159,23 +180,31 @@ describe("banco do Supabase", () => {
       { tipo: "incluir_hoje", clienteId: fora.id },
       { tipo: "incluir_hoje", clienteId: fora.id },
       { tipo: "reordenar", ids: [vis(fora.id), vis(c4.id), vis(c2.id)] },
-      { tipo: "salvar_rota", rota: { id: "r-nova", nome: "Costa", cidades: ["Itapema", "Bombinhas"], repeticao: { tipo: "mensal", inicio: "2026-12-31" }, cor: "#123456" }, clienteIds: [c2.id, fora.id] },
+      { tipo: "salvar_rota", rota: { id: "r-nova", nome: "Costa", cidades: ["Itapema", "Bombinhas"], repeticao: { cada: "mes", intervalo: 1, dias: [4], semana: "ultima", inicio: "2026-12-31", fim: { tipo: "vezes", n: 6 } }, cor: "#123456" }, clienteIds: [c2.id, fora.id] },
       { tipo: "salvar_rota", rota: { ...demo.rotas[0], nome: "Litoral" }, clienteIds: [c1.id, c2.id] }, // tira c3 e c4, puxa c2 da nova
       { tipo: "excluir_rota", rotaId: "r-nova" },
       { tipo: "excluir_rota", rotaId: "r-litoral" }, // a do dia aberto
       { tipo: "salvar_rota", rota: demo.rotas[0], clienteIds: [c1.id, c2.id, c3.id, c4.id] },
+      { tipo: "mudar_data_rota", rotaId: "r-litoral", repeticao: mudada },
+      { tipo: "mudar_data_rota", rotaId: "r-tijucas", repeticao: { ...demo.rotas[2].repeticao, excecoes: [{ de: "2026-12-29" }] } },
+      { tipo: "mudar_data_rota", rotaId: "r-tijucas", repeticao: demo.rotas[2].repeticao }, // desfez: a exceção some
+      { tipo: "mudar_data_rota", rotaId: "nao-existe", repeticao: mudada },
       { tipo: "salvar_venda", venda: venda("v-1", c1.id), faltou: ["2x Cola", "1x Lixa"] },
       { tipo: "salvar_venda", venda: venda("v-1", c1.id), faltou: ["2x Cola"] },
       { tipo: "desfazer_visita", visitaId: vis(c1.id) }, // com venda, não desfaz
       { tipo: "salvar_venda", venda: venda("v-2", c1.id, { forma: "pix_pj", documento: "cupom", vencimento: undefined, desconto: undefined, entrega: undefined }), faltou: [] },
       { tipo: "cancelar_venda", vendaId: "v-2", motivo: "Errei" },
       { tipo: "salvar_venda", venda: venda("v-4", c1.id, { forma: "boleto", documento: "nf", vencimento: undefined, taxa: 46.56 }), faltou: [] },
+      // Sem nota, sem o desconto da nota e com crédito do cliente; cancelada, os dois valores ficam
+      { tipo: "salvar_venda", venda: venda("v-5", c1.id, { forma: "dinheiro", documento: "sem_nota", vencimento: undefined, imposto: 0, valorNota: 28.22, creditoUsado: 40.5, lucro: 98.34 }), faltou: [] },
+      { tipo: "cancelar_venda", vendaId: "v-5", motivo: "Trocou o pedido" },
+      { tipo: "salvar_venda", venda: venda("v-6", c1.id, { forma: "pix_pj", documento: "sem_nota", vencimento: undefined, imposto: 0, valorNota: 28.22, creditoUsado: 310.4 }), faltou: [] },
       { tipo: "receber", pagamento: { id: "pg-0", clienteId: c1.id, data: HOJE, valor: 30, forma: "boleto", documento: "nf" } },
       { tipo: "salvar_venda", venda: venda("v-3", demo.clientes.filter((c) => c.ativo).at(-1)!.id), faltou: [] },
       { tipo: "cancelar_venda", vendaId: "v-3", motivo: "Desistiu" },
       { tipo: "cancelar_venda", vendaId: "v-3", motivo: "De novo" },
       { tipo: "receber", pagamento: { id: "pg-1", clienteId: c1.id, data: HOJE, valor: 200, forma: "pix_pj", documento: "nf", itensNF: [nfItem], obsContadora: "Obra" } },
-      { tipo: "receber", pagamento: { id: "pg-2", clienteId: c1.id, data: HOJE, valor: 50.4, forma: "cartao", documento: "cupom", nfJaEmitida: true } },
+      { tipo: "receber", pagamento: { id: "pg-2", clienteId: c1.id, data: HOJE, valor: 50.4, forma: "cartao", documento: "cupom", nfJaEmitida: true, credito: 12.3 } },
       { tipo: "marcar_nf", origem: "venda", origemId: "v-1", status: "emitida", numero: " 0012 ", documento: "nf", data: HOJE },
       { tipo: "marcar_nf", origem: "venda", origemId: "v-1", status: "dispensada", numero: "9", documento: "nf", data: HOJE },
       { tipo: "marcar_nf", origem: "pagamento", origemId: "pg-1", status: "emitida", data: HOJE },
@@ -187,8 +216,19 @@ describe("banco do Supabase", () => {
       { tipo: "dar_entrada", data: HOJE, fornecedorId: demo.fornecedores[0].id, itens: [{ produtoId: p1.id, qtd: 12, custo: 60.5 }, { produtoId: p2.id, qtd: 0, custo: 1 }, { produtoId: "nao-existe", qtd: 3, custo: 1 }] },
       { tipo: "ajustar_estoque", produtoId: p2.id, contado: 3, antes: 5, motivo: "perda", nota: "Molhou", data: HOJE },
       { tipo: "ajustar_estoque", produtoId: p2.id, contado: 3, antes: 3, motivo: "contagem", data: HOJE },
+      { tipo: "inativar_produto", produtoId: p2.id, data: HOJE },
+      { tipo: "inativar_produto", produtoId: p2.id, data: "2026-12-20" }, // já inativo: fica a primeira data
+      { tipo: "editar_produto", produto: { ...p2, nome: "Inativo editado", inativoEm: undefined } }, // editar não reativa
+      { tipo: "reativar_produto", produtoId: p2.id },
+      { tipo: "editar_produto", produto: { ...p2, nome: "Nome novo", inativoEm: "2026-12-01" } }, // nem inativa
+      { tipo: "inativar_produto", produtoId: "nao-existe", data: HOJE },
+      { tipo: "novo_produto", produto: { ...p2, id: "pr-parado", sku: "PARADO", fornecedorId: undefined, estoque: 0, inativoEm: "2026-12-10" }, data: HOJE },
+      { tipo: "reativar_produto", produtoId: "pr-parado" },
+      { tipo: "inativar_produto", produtoId: "pr-parado", data: HOJE },
       { tipo: "excluir_categoria", nome: p1.categoria },
-      { tipo: "editar_cliente", cliente: { ...c2, nome: "Nome novo", obs: "Paga com cheque", rotaId: undefined, endereco: { cep: "88220-000", uf: "SC" } } },
+      { tipo: "editar_cliente", cliente: { ...c2, nome: "Nome novo", obs: "Paga com cheque", rotaId: undefined, localMarcado: true, endereco: { cep: "88220-000", uf: "SC" } } },
+      { tipo: "novo_cliente", cliente: { ...c1, id: "c-pin", nome: "Com pin", rotaId: undefined, localMarcado: true } },
+      { tipo: "editar_cliente", cliente: { ...c1, id: "c-pin", nome: "Sem pin", rotaId: undefined, localMarcado: undefined } },
       { tipo: "chamar_de_volta", clienteId: c2.id, data: HOJE },
       { tipo: "chamar_de_volta", clienteId: c2.id, data: HOJE },
       { tipo: "inativar_cliente", clienteId: c4.id, data: HOJE },
@@ -201,6 +241,7 @@ describe("banco do Supabase", () => {
       { tipo: "fechar_dia", custos: { gasolina: 90, almoco: 30, outros: 0 } },
       { tipo: "salvar_config", config: { empresa: { nome: "Rekicola", cnpj: "1", whatsapp: "2" }, contador: { nome: "Ana", whatsapp: "3" } } },
       { tipo: "salvar_config", config: { taxa: 0.1275 } },
+      { tipo: "salvar_config", config: { imposto: 0.0825 } },
       { tipo: "convidar", convite: { id: "cv-x", nome: "Ana", email: "ana@example.com", whatsapp: "4", papel: "contadora", data: HOJE } },
       { tipo: "convidar", convite: { id: "cv-y", nome: "Bia", email: "bia@example.com", whatsapp: "", papel: "admin", data: HOJE } },
       { tipo: "tirar_convite", id: "cv-y" },
@@ -237,6 +278,18 @@ describe("banco do Supabase", () => {
       }
     }
     expect(e.diasFechados[0].desgaste).toBe(DESGASTE_CARRO);
+    // O que é novo chegou mesmo ao fim, nos dois lados (igual e vazio também passaria)
+    const fim = await estado(A.dono);
+    expect(fim.rotas.find((r) => r.id === "r-litoral")?.repeticao).toEqual(mudada);
+    expect(fim.rotas.find((r) => r.id === "r-tijucas")?.repeticao).toEqual(demo.rotas[2].repeticao);
+    expect(fim.vendas.find((v) => v.id === "v-5")).toMatchObject({ status: "cancelada", valorNota: 28.22, creditoUsado: 40.5 });
+    expect(fim.vendas.find((v) => v.id === "v-6")).toMatchObject({ status: "ativa", valorNota: 28.22, creditoUsado: 310.4 });
+    expect(fim.pagamentos.find((p) => p.id === "pg-2")?.credito).toBe(12.3);
+    expect(fim.clientes.find((c) => c.id === c2.id)?.localMarcado).toBe(true);
+    expect(fim.clientes.find((c) => c.id === "c-pin")?.localMarcado).toBeUndefined();
+    expect(fim.produtos.find((p) => p.id === p2.id)?.inativoEm).toBeUndefined();
+    expect(fim.produtos.find((p) => p.id === "pr-parado")?.inativoEm).toBe(HOJE);
+    expect(fim.config).toMatchObject({ taxa: 0.1275, imposto: 0.0825 });
 
     // Dia fechado aqui e aberto na gêmea: inativar não mexe no dia fechado
     await aplicar(G.dono, { tipo: "reabrir_dia" });
@@ -245,6 +298,33 @@ describe("banco do Supabase", () => {
     await aplicar(A.dono, { tipo: "inativar_cliente", clienteId: c2.id, data: HOJE });
     expect((await estado(A.dono)).dia?.visitas).toEqual(visitas);
     await aplicar(A.dono, { tipo: "reativar_cliente", clienteId: c2.id, data: HOJE });
+  }, 60_000);
+
+  it("rota de antes da rodada de 22/12 vira a regra equivalente", async () => {
+    // Banco como estava (três primeiras migrations), com rotas no formato antigo
+    const velho = await supabaseVazio();
+    await migrar(velho, MIGRATIONS.slice(0, 3));
+    await velho.exec(`insert into public.empresas (id, nome) values ('${uid(60)}', 'Antiga');
+      insert into public.rotas (empresa_id, id, nome, repete, inicio) values
+        ('${uid(60)}', 'semanal', 'a', 'semanal', '2026-02-05'), ('${uid(60)}', 'quinzenal', 'b', 'quinzenal', '2026-02-04'),
+        ('${uid(60)}', 'mensal', 'c', 'mensal', '2026-02-09'), ('${uid(60)}', 'fim-do-mes', 'd', 'mensal', '2026-01-30');`);
+    await migrar(velho, MIGRATIONS.slice(3));
+    const { rows } = await velho.query<{ id: string; repeticao: Repeticao }>("select id, repeticao from public.rotas");
+    const rep = Object.fromEntries(rows.map((r) => [r.id, r.repeticao]));
+    expect(rep).toEqual({
+      semanal: { cada: "semana", intervalo: 1, dias: [4], inicio: "2026-02-05" },
+      quinzenal: { cada: "semana", intervalo: 2, dias: [3], inicio: "2026-02-04" },
+      // Era "todo dia 9"; passa a ser a 2ª segunda, que é onde o dia 9 caiu
+      mensal: { cada: "mes", intervalo: 1, dias: [1], semana: 2, inicio: "2026-02-09" },
+      "fim-do-mes": { cada: "mes", intervalo: 1, dias: [5], semana: "ultima", inicio: "2026-01-30" },
+    });
+    for (const r of Object.values(rep)) expect(aconteceEm(r, r.inicio)).toBe(true);
+    expect([aconteceEm(rep.quinzenal, "2026-02-11"), aconteceEm(rep.quinzenal, "2026-02-18")]).toEqual([false, true]);
+    expect([aconteceEm(rep.mensal, "2026-03-09"), aconteceEm(rep.mensal, "2026-03-16")]).toEqual([true, false]);
+    // A empresa que já existia fica com a taxa que tinha; o imposto nasce em 10%
+    const { rows: [emp] } = await velho.query<{ taxa: string; imposto: string }>("select taxa, imposto from public.empresas");
+    expect([Number(emp.taxa), Number(emp.imposto)]).toEqual([0.15, 0.1]);
+    await velho.close();
   }, 60_000);
 
   it("item que já está em outra nota não derruba o recebimento", async () => {
@@ -272,6 +352,17 @@ describe("banco do Supabase", () => {
     await aplicar(G.dono, novo("pr-g"));
     await aplicar(A.dono, novo("pr-a"));
     expect((await estado(A.dono)).produtos.some((p) => p.id === "pr-a")).toBe(true);
+  });
+
+  it("repetição no formato antigo ou pela metade é recusada", async () => {
+    const antes = await estado(A.dono);
+    const ruins = [{ tipo: "semanal", inicio: "2026-02-05" }, {}, { cada: "semana", intervalo: 1, dias: [], inicio: "2026-02-05" }];
+    for (const repeticao of ruins) {
+      await expect(aplicar(A.dono, { tipo: "mudar_data_rota", rotaId: "r-tijucas", repeticao })).rejects.toThrow("rotas_repeticao");
+      await expect(aplicar(A.dono, { tipo: "salvar_rota", rota: { ...demo.rotas[2], repeticao }, clienteIds: [] })).rejects.toThrow("rotas_repeticao");
+    }
+    await expect(aplicar(A.dono, { tipo: "mudar_data_rota", rotaId: "r-tijucas" })).rejects.toThrow("not-null");
+    expect(await estado(A.dono)).toEqual(antes);
   });
 
   it("ação do dia sem dia aberto é recusada, não engolida", async () => {
@@ -371,7 +462,7 @@ describe("banco do Supabase", () => {
       expect(await estado(A.dono)).toEqual(antes);
 
       // Pior caso: a outra empresa tem registros com exatamente os mesmos ids
-      await db.exec(`insert into public.rotas (empresa_id, id, nome, repete, inicio) values ('${uid(50)}', 'r-litoral', 'Gêmea', 'semanal', '2026-02-05')`);
+      await db.exec(`insert into public.rotas (empresa_id, id, nome, repeticao) values ('${uid(50)}', 'r-litoral', 'Gêmea', '${JSON.stringify(demo.rotas[0].repeticao)}')`);
       const semRota = { ...c2, rotaId: undefined };
       const gemeas: unknown[] = [
         { tipo: "novo_cliente", cliente: semRota },

@@ -51,6 +51,12 @@ export function cidadeMaisPerto(lat: number, lng: number): Cidade {
   )[0];
 }
 
+/** A cidade da rota que cobre a posição (até uns 15 km do centro), ou nada. */
+export function cidadePerto(lat: number, lng: number): Cidade | undefined {
+  const c = cidadeMaisPerto(lat, lng);
+  return Math.hypot(c.lat - lat, c.lng - lng) < 0.15 ? c : undefined;
+}
+
 /** CPF (11 dígitos) ou CNPJ (14) com pontuação enquanto digita. */
 export function mascaraDocumento(texto: string) {
   const d = soDigitos(texto).slice(0, 14);

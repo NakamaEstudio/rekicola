@@ -23,11 +23,33 @@ function comprasFiado(e: Estado, clienteId: string) {
     }));
 }
 
-function pagamentosDo(e: Estado, clienteId: string) {
-  return e.pagamentos.filter((p) => p.clienteId === clienteId);
+/**
+ * O livro do cliente: o que ele pagou, menos o crédito que já gastou em vendas
+ * pagas na hora. Crédito gasto entra como pagamento negativo, então cancelar a
+ * venda devolve o crédito sem nenhuma conta à parte.
+ */
+export function pagamentosDo(e: Estado, clienteId: string) {
+  return [
+    ...e.pagamentos.filter((p) => p.clienteId === clienteId).map((p) => ({ id: p.id, data: p.data, valor: p.valor })),
+    ...vendasAtivas(e, clienteId)
+      .filter((v) => v.forma !== "fiado" && (v.creditoUsado ?? 0) > 0)
+      .map((v) => ({ id: `cr-${v.id}`, data: v.data, valor: -(v.creditoUsado ?? 0) })),
+  ];
+}
+
+/**
+ * Crédito do cliente (pagou a mais): o que sobra dos pagamentos depois de
+ * cobrir todo o fiado. Não é guardado: sai sempre da mesma conta do saldo.
+ */
+export function creditoDo(e: Estado, clienteId: string) {
+  const pago = pagamentosDo(e, clienteId).reduce((s, p) => s + p.valor, 0);
+  const comprado = comprasFiado(e, clienteId).reduce((s, c) => s + c.total, 0);
+  return Math.max(0, Math.round((pago - comprado) * 100) / 100);
 }
 
 export type FiadoCliente = SituacaoFiado & {
+  /** Pagou a mais: fica guardado e abate a próxima venda. Só existe com saldo zero. */
+  credito: number;
   ultimoZerado?: DataISO;
   /** Dias desde o último zerado, ou desde a primeira compra se nunca zerou. */
   diasSemZerar?: number;
@@ -43,7 +65,7 @@ export function fiadoDo(e: Estado, clienteId: string, hoje: DataISO): FiadoClien
     const desde = zerado ?? compras.map((c) => c.data).sort().at(0);
     if (desde) diasSemZerar = diasEntre(desde, hoje);
   }
-  return { ...s, ultimoZerado: zerado, diasSemZerar };
+  return { ...s, credito: creditoDo(e, clienteId), ultimoZerado: zerado, diasSemZerar };
 }
 
 export function ultimaCompra(e: Estado, clienteId: string) {
@@ -58,7 +80,8 @@ export function situacaoDo(e: Estado, clienteId: string, hoje: DataISO) {
   const c = e.clientes.find((x) => x.id === clienteId);
   // R40: reativado à mão conta a inatividade a partir da reativação
   const ultima = [ultimaCompra(e, clienteId), c?.reativadoEm].filter(Boolean).sort().at(-1);
-  const sit = situacaoCliente(ultima, fiado.saldo, hoje);
+  // Quem tem crédito guardado não vira inativo sozinho, como quem deve
+  const sit = situacaoCliente(ultima, Math.max(fiado.saldo, fiado.credito), hoje);
   const comprou = ultimaCompra(e, clienteId);
   return { ...sit, diasSemComprar: comprou ? diasEntre(comprou, hoje) : undefined };
 }
@@ -144,10 +167,12 @@ export function fichaDo(e: Estado, clienteId: string, hoje: DataISO): Ficha {
   // Fiado: FIFO para o status de cada pedido e saldo corrido para os eventos
   const fiados = ativas.filter((v) => v.forma === "fiado");
   const pags = e.pagamentos.filter((p) => p.clienteId === clienteId);
+  // O livro inclui o crédito gasto em vendas pagas na hora (pagamento negativo)
+  const livro = pagamentosDo(e, clienteId);
   const alocado = new Map(
     alocarFIFO(
       fiados.map((v) => ({ id: v.id, data: v.data, total: v.total, vencimento: v.vencimento ?? v.data })),
-      pags,
+      livro,
     ).map((x) => [x.id, x.aberto]),
   );
 
@@ -166,6 +191,7 @@ export function fichaDo(e: Estado, clienteId: string, hoje: DataISO): Ficha {
   const passos: Passo[] = [
     ...fiados.map((v) => ({ data: v.data, delta: v.total, ordem: 0 })),
     ...pags.map((p) => ({ data: p.data, delta: -p.valor, ordem: 1, pagamento: p })),
+    ...livro.filter((p) => p.valor < 0).map((p) => ({ data: p.data, delta: -p.valor, ordem: 2 })),
   ].sort((a, b) => (a.data === b.data ? a.ordem - b.ordem : a.data.localeCompare(b.data)));
   let saldo = 0;
   let maiorSaldo = 0;
@@ -186,7 +212,7 @@ export function fichaDo(e: Estado, clienteId: string, hoje: DataISO): Ficha {
 
   const zerado = ultimoZerado(
     fiados.map((v) => ({ id: v.id, data: v.data, total: v.total, vencimento: v.vencimento ?? v.data })),
-    pags,
+    livro,
   );
   const desdeZerado = {
     comprou: fiados.filter((v) => !zerado || v.data > zerado).reduce((s, v) => s + v.total, 0),
@@ -210,7 +236,7 @@ export type EfeitoCancelar = {
   unidades: number;
   /** Fiado do cliente antes e depois (só venda fiado). */
   saldo?: { antes: number; depois: number };
-  /** Fiado já pago desta venda: fica de crédito e abate a próxima compra. */
+  /** Volta para o crédito do cliente: fiado já pago desta venda, ou o crédito que ela usou. */
   credito: number;
   /** Venda paga na hora: dinheiro a devolver, fora do app. */
   devolver: number;
@@ -227,20 +253,15 @@ export type EfeitoCancelar = {
 export function efeitoDeCancelar(e: Estado, v: Venda, hoje: DataISO): EfeitoCancelar {
   const depois = redutor(e, { tipo: "cancelar_venda", vendaId: v.id, motivo: "" }, "simulacao");
   const estoque = (x: Estado) => x.produtos.reduce((s, p) => s + p.estoque, 0);
-  const sobra = (x: Estado) =>
-    Math.max(
-      0,
-      pagamentosDo(x, v.clienteId).reduce((s, p) => s + p.valor, 0) -
-        comprasFiado(x, v.clienteId).reduce((s, c) => s + c.total, 0),
-    );
+  const sobra = (x: Estado) => creditoDo(x, v.clienteId);
   const fiado = v.forma === "fiado";
   return {
     unidades: Math.round((estoque(depois) - estoque(e)) * 1000) / 1000,
     saldo: fiado
       ? { antes: fiadoDo(e, v.clienteId, hoje).saldo, depois: fiadoDo(depois, v.clienteId, hoje).saldo }
       : undefined,
-    credito: fiado ? Math.round((sobra(depois) - sobra(e)) * 100) / 100 : 0,
-    devolver: fiado ? 0 : v.total,
+    credito: Math.round((sobra(depois) - sobra(e)) * 100) / 100,
+    devolver: fiado ? 0 : Math.round((v.total - (v.creditoUsado ?? 0)) * 100) / 100,
     notaEmitida: e.emissoes.find((x) => x.origem === "venda" && x.origemId === v.id && x.status === "emitida"),
     emNotaDeRecebimento: e.pagamentos.some((p) => p.itensNF?.some((i) => i.vendaId === v.id)),
   };
@@ -266,14 +287,15 @@ export function rotasNaData(e: Estado, data: DataISO, hoje: DataISO) {
   return e.rotas.filter((r) => ids.has(r.id));
 }
 
-/** R34: total na rua, atrasado × no prazo. */
+/** R34: total na rua, atrasado × no prazo. O crédito dos clientes vai à parte. */
 export function resumoFiado(e: Estado, hoje: DataISO) {
-  const linhas = e.clientes
-    .map((c) => ({ cliente: c, fiado: fiadoDo(e, c.id, hoje) }))
-    .filter((l) => l.fiado.saldo > 0);
+  const todos = e.clientes.map((c) => ({ cliente: c, fiado: fiadoDo(e, c.id, hoje) }));
+  const linhas = todos.filter((l) => l.fiado.saldo > 0);
+  const comCredito = todos.filter((l) => l.fiado.credito > 0);
+  const credito = Math.round(comCredito.reduce((s, l) => s + l.fiado.credito, 0) * 100) / 100;
   const atrasado = linhas
     .filter((l) => l.fiado.status === "atrasado")
     .reduce((s, l) => s + l.fiado.saldo, 0);
   const total = linhas.reduce((s, l) => s + l.fiado.saldo, 0);
-  return { linhas, total, atrasado, noPrazo: total - atrasado };
+  return { linhas, total, atrasado, noPrazo: total - atrasado, credito, comCredito };
 }

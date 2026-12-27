@@ -42,7 +42,7 @@ export function TelaPainel() {
   const r = resumoDoPeriodo(estado, periodo);
   const fiado = resumoFiado(estado, hoje);
   const atrasados = emAtraso(estado, hoje);
-  const repor = estado.produtos.filter((p) => statusEstoque(p.estoque, p.minimo) === "repor").length;
+  const repor = estado.produtos.filter((p) => !p.inativoEm && statusEstoque(p.estoque, p.minimo) === "repor").length;
   const esperandoNF = filaNF(estado).filter((x) => x.status === "a_emitir").length;
   const primeiroMes = estado.vendas.reduce((m, v) => (v.data < m ? v.data : m), hoje).slice(0, 7);
   const ehAtual = mes === atual;
